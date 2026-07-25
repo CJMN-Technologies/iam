@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   LogOut,
   Eye,
+  EyeOff,
+  RefreshCw,
   HardHat,
   Camera,
   ImagePlus
@@ -535,6 +537,15 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
 
 // ─── Provision New Account Tab ────────────────────────────────────────────────
 function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUser: (u: DirectoryUser) => void, readonly onSuccess: () => void, readonly usersLength: number }) {
+  const generatePassword = () => {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
+    let pwd = "";
+    for(let i=0; i<12; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return pwd;
+  };
+
   const [form, setForm] = useState<{
     first_name: string;
     last_name: string;
@@ -549,9 +560,11 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
     role: "",
     email: "",
     mobile: "",
-    password: "",
+    password: generatePassword(),
     imagePreview: null,
   });
+
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleChange = (field: string, value: string | null) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -623,8 +636,32 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
       status: 'active'
     };
 
+    // Send credentials via email
+    try {
+      const emailRes = await fetch('/api/send-credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: form.email,
+          password: form.password,
+          firstName: form.first_name,
+          lastName: form.last_name,
+          role: form.role,
+          username: autoUsername,
+        })
+      });
+
+      if (!emailRes.ok) {
+        toast.warning('Account created, but failed to send credentials email.');
+      } else {
+        toast.success('Account provisioned & credentials sent via email!');
+      }
+    } catch (err) {
+      toast.warning('Account created, but failed to send credentials email.');
+    }
+
     onAddUser(newUser);
-    setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", password: "", imagePreview: null });
+    setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", password: generatePassword(), imagePreview: null });
     onSuccess();
   };
 
@@ -776,17 +813,37 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
         {/* Row 4 */}
         <div className="col-span-1">
           <label htmlFor="password" style={labelStyle}>Login Password</label>
-          <input
-            id="password"
-            type="text"
-            required
-            value={form.password}
-            onChange={(e) => handleChange("password", e.target.value)}
-            placeholder="Min 6 characters"
-            style={inputStyle}
-            onFocus={(e) => { e.target.style.borderColor = "#4B0082"; e.target.style.boxShadow = "0 0 0 3px rgba(75,0,130,0.1)"; }}
-            onBlur={(e) => { e.target.style.borderColor = "#E5E7EB"; e.target.style.boxShadow = "none"; }}
-          />
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              required
+              value={form.password}
+              onChange={(e) => handleChange("password", e.target.value)}
+              placeholder="Min 6 characters"
+              style={{ ...inputStyle, paddingRight: 60 }}
+              onFocus={(e) => { e.target.style.borderColor = "#4B0082"; e.target.style.boxShadow = "0 0 0 3px rgba(75,0,130,0.1)"; }}
+              onBlur={(e) => { e.target.style.borderColor = "#E5E7EB"; e.target.style.boxShadow = "none"; }}
+            />
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+              <button 
+                type="button" 
+                onClick={() => handleChange("password", generatePassword())}
+                className="text-gray-400 hover:text-[#4B0082] transition-colors"
+                title="Generate New Password"
+              >
+                <RefreshCw size={14} />
+              </button>
+              <button 
+                type="button" 
+                onClick={() => setShowPassword(!showPassword)}
+                className="text-gray-400 hover:text-[#4B0082] transition-colors"
+                title="Toggle Visibility"
+              >
+                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Row 5 */}
@@ -853,7 +910,7 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
         <div className="col-span-2 flex items-center justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={() => setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", password: "", imagePreview: null })}
+            onClick={() => setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", password: generatePassword(), imagePreview: null })}
             style={{
               padding: "9px 20px",
               borderRadius: 8,

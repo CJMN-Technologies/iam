@@ -52,6 +52,7 @@
     "motion": "12.23.24",
     "next": "^16.2.7",
     "next-themes": "0.4.6",
+    "nodemailer": "^9.0.3",
     "react-day-picker": "8.10.1",
     "react-dnd": "16.0.1",
     "react-dnd-html5-backend": "16.0.1",
@@ -70,6 +71,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",
     "@types/node": "^25.9.1",
+    "@types/nodemailer": "^8.0.1",
     "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
     "postcss": "^8.5.15",
