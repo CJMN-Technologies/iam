@@ -3,10 +3,30 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev:next": "next dev -p 3001",
+    "dev:electron": "wait-on tcp:3001 && cross-env NODE_ENV=development electron .",
+    "dev": "concurrently -k \"npm run dev:next\" \"npm run dev:electron\"",
+    "build:next": "next build",
+    "build:electron": "electron-builder",
+    "build": "pnpm run build:next && pnpm run build:electron",
     "start": "next start"
+  },
+  "build": {
+    "appId": "com.group11.iam",
+    "productName": "Group 11 IAM Portal",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    }
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
@@ -74,9 +94,14 @@
     "@types/nodemailer": "^8.0.1",
     "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
+    "concurrently": "^10.0.4",
+    "cross-env": "^10.1.0",
+    "electron": "^43.2.0",
+    "electron-builder": "^26.15.3",
     "postcss": "^8.5.15",
     "tailwindcss": "4.1.12",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "wait-on": "^9.1.0"
   },
   "peerDependencies": {
     "react": "18.3.1",

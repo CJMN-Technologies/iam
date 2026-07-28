@@ -1165,6 +1165,7 @@ function ScraperFeedTab({ events, onSync }: { events: ScraperEvent[], onSync: ()
   );
 }
 
+
 // ─── Calendar Monitor Tab ─────────────────────────────────────────────────────
 function CalendarMonitorTab({ tables }: { tables: CalendarMonitor[] }) {
   const [currentPage, setCurrentPage] = useState(1);
