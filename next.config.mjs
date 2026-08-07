@@ -2,6 +2,10 @@
 const nextConfig = {
   /* config options here */
   reactStrictMode: true,
+  devIndicators: {
+    appIsrStatus: false,
+    buildActivity: false,
+  },
   images: {
     unoptimized: true,
   },

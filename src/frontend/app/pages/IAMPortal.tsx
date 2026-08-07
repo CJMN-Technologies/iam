@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
   ChevronDown,
@@ -11,6 +11,8 @@ import {
   XCircle,
   AlertTriangle,
   LogOut,
+  Key,
+  Lock,
   Eye,
   EyeOff,
   RefreshCw,
@@ -489,7 +491,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                   </div>
                   <div className="flex flex-col gap-1 bg-white p-3 rounded-lg border border-gray-100 shadow-sm">
                     <span className="text-xs font-medium text-gray-500">Email Address</span>
-                    <span className="text-sm font-semibold text-gray-900">{selectedUser.email || "N/A"}</span>
+                    <span className="text-sm font-semibold text-gray-900 break-all">{selectedUser.email || "N/A"}</span>
                   </div>
                 </div>
               </div>
@@ -523,7 +525,24 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
               </div>
             </div>
             {/* Footer */}
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-between items-center">
+              <button 
+                onClick={async () => {
+                  if (window.confirm('Are you sure you want to permanently delete this user? This action cannot be undone.')) {
+                    const { data, error } = await supabase.rpc('delete_user_account', { p_iam_id: selectedUser.id });
+                    if (error || (data && !data.success)) {
+                      toast.error(error?.message || data?.error || 'Failed to delete user');
+                    } else {
+                      toast.success('User deleted successfully');
+                      setUsers((prev) => prev.filter(u => u.id !== selectedUser.id));
+                      setSelectedUser(null);
+                    }
+                  }
+                }}
+                className="px-5 py-2 bg-red-50 border border-red-200 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-100 transition-colors"
+              >
+                Delete Account
+              </button>
               <button onClick={() => setSelectedUser(null)} className="px-5 py-2 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors">
                 Close
               </button>
@@ -537,22 +556,12 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
 
 // ─── Provision New Account Tab ────────────────────────────────────────────────
 function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUser: (u: DirectoryUser) => void, readonly onSuccess: () => void, readonly usersLength: number }) {
-  const generatePassword = () => {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-    let pwd = "";
-    for(let i=0; i<12; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return pwd;
-  };
-
   const [form, setForm] = useState<{
     first_name: string;
     last_name: string;
     role: string;
     email: string;
     mobile: string;
-    password: string;
     imagePreview: string | null;
   }>({
     first_name: "",
@@ -560,7 +569,6 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
     role: "",
     email: "",
     mobile: "",
-    password: generatePassword(),
     imagePreview: null,
   });
 
@@ -597,13 +605,51 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
     return `${rolePrefix}-${(Math.floor(Math.random() * 9000) + 1000).toString(16).toUpperCase()}`;
   }, [rolePrefix]);
 
+  const autoPassword = React.useMemo(() => {
+    let prefix = "USR";
+    if (form.role === "Command Center Officer") prefix = "CCO";
+    if (form.role === "Ground Control Staff") prefix = "GCS";
+    
+    const raw = `${form.first_name.trim().toLowerCase()}${form.last_name.trim().toLowerCase()}${form.email.trim().toLowerCase()}`;
+    if (!raw) return `${prefix}-XXXXXX`;
+    
+    let hash = 0;
+    for (let i = 0; i < raw.length; i++) {
+        const char = raw.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash;
+    }
+    
+    const hashStr = Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
+    return `${prefix}-${hashStr}`;
+  }, [form.role, form.first_name, form.last_name, form.email]);
+
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    // 1. Validate Email Domain
+    try {
+      const validateRes = await fetch('/api/validate-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: form.email })
+      });
+      const validateData = await validateRes.json();
+      
+      if (!validateData.valid) {
+        toast.error(`Cannot provision account: ${validateData.message}`);
+        return;
+      }
+    } catch (err) {
+      toast.error('Failed to validate email address. Please try again.');
+      return;
+    }
+
     const station = form.role === "Ground Control Staff" ? LRT2_STATIONS[Math.floor(Math.random() * LRT2_STATIONS.length)] : null;
     
     const { data, error } = await supabase.rpc('provision_user', {
       p_email: form.email,
-      p_password: form.password,
+      p_password: autoPassword,
       p_role: form.role,
       p_first_name: form.first_name,
       p_last_name: form.last_name,
@@ -621,6 +667,19 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
     if (data && data.success === false) {
       toast.error(data.error || 'Failed to provision user');
       return;
+    }
+
+    // Trigger Supabase Email Confirmation
+    const { error: resendError } = await supabase.auth.resend({
+      type: 'signup',
+      email: form.email,
+    });
+
+    if (resendError) {
+      toast.error('User provisioned, but failed to send confirmation email: ' + resendError.message);
+      // We still proceed to add them to the local UI state so the admin can see them
+    } else {
+      toast.success('User successfully provisioned! Confirmation email sent.');
     }
 
     const newUser: DirectoryUser = {
@@ -643,7 +702,7 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: form.email,
-          password: form.password,
+          password: autoPassword,
           firstName: form.first_name,
           lastName: form.last_name,
           role: form.role,
@@ -661,7 +720,7 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
     }
 
     onAddUser(newUser);
-    setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", password: generatePassword(), imagePreview: null });
+    setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", imagePreview: null });
     onSuccess();
   };
 
@@ -673,7 +732,6 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
     form.first_name.trim() !== "" && 
     form.last_name.trim() !== "" && 
     form.role !== "" && 
-    form.password.length >= 6 &&
     hasValidContact &&
     isMobileValid;
 
@@ -817,23 +875,12 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
             <input
               id="password"
               type={showPassword ? "text" : "password"}
-              required
-              value={form.password}
-              onChange={(e) => handleChange("password", e.target.value)}
-              placeholder="Min 6 characters"
-              style={{ ...inputStyle, paddingRight: 60 }}
-              onFocus={(e) => { e.target.style.borderColor = "#4B0082"; e.target.style.boxShadow = "0 0 0 3px rgba(75,0,130,0.1)"; }}
-              onBlur={(e) => { e.target.style.borderColor = "#E5E7EB"; e.target.style.boxShadow = "none"; }}
+              readOnly
+              value={autoPassword}
+              placeholder="Auto-generated hash"
+              style={{ ...inputStyle, background: "#F3F4F6", color: "#6B7280", cursor: "not-allowed", paddingRight: 40 }}
             />
             <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-              <button 
-                type="button" 
-                onClick={() => handleChange("password", generatePassword())}
-                className="text-gray-400 hover:text-[#4B0082] transition-colors"
-                title="Generate New Password"
-              >
-                <RefreshCw size={14} />
-              </button>
               <button 
                 type="button" 
                 onClick={() => setShowPassword(!showPassword)}
@@ -910,7 +957,7 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
         <div className="col-span-2 flex items-center justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={() => setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", password: generatePassword(), imagePreview: null })}
+            onClick={() => setForm({ first_name: "", last_name: "", role: "", email: "", mobile: "", imagePreview: null })}
             style={{
               padding: "9px 20px",
               borderRadius: 8,
@@ -952,6 +999,11 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
 
 // ─── Audit Logs Tab ───────────────────────────────────────────────────────────
 function AuditLogsTab({ logs }: { logs: AuditEntry[] }) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 10;
+  const totalPages = Math.max(1, Math.ceil(logs.length / ITEMS_PER_PAGE));
+  const currentItems = logs.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
   const resultConfig = {
     success: { icon: <CheckCircle2 size={14} />, color: "#16A34A", bg: "#F0FDF4", border: "#BBF7D0", label: "SUCCESS" },
     warning: { icon: <AlertTriangle size={14} />,  color: "#CA8A04", bg: "#FEFCE8", border: "#FDE68A", label: "WARNING" },
@@ -1009,13 +1061,13 @@ function AuditLogsTab({ logs }: { logs: AuditEntry[] }) {
                 </td>
               </tr>
             )}
-            {logs.map((entry, idx) => {
+            {currentItems.map((entry, idx) => {
               const cfg = resultConfig[entry.result];
               return (
                 <tr
                   key={entry.id}
                   style={{
-                    borderBottom: idx < logs.length - 1 ? "1px solid #F3F4F6" : "none",
+                    borderBottom: idx < currentItems.length - 1 ? "1px solid #F3F4F6" : "none",
                     transition: "background 0.15s",
                   }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = "#FAFAFA")}
@@ -1065,6 +1117,50 @@ function AuditLogsTab({ logs }: { logs: AuditEntry[] }) {
             })}
           </tbody>
         </table>
+      </div>
+      {/* Footer */}
+      <div
+        className="flex items-center justify-between px-6 py-3 mt-auto"
+        style={{ borderTop: "1px solid #F3F4F6", background: "#FAFAFA" }}
+      >
+        <span style={{ fontSize: "0.78rem", color: "#9CA3AF" }}>
+          Showing {currentItems.length} of {logs.length} records
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            style={{
+              padding: "4px 12px",
+              border: "1px solid #E5E7EB",
+              borderRadius: 6,
+              fontSize: "0.78rem",
+              color: currentPage === 1 ? "#9CA3AF" : "#374151",
+              background: currentPage === 1 ? "#F3F4F6" : "#FFFFFF",
+              cursor: currentPage === 1 ? "not-allowed" : "pointer",
+              fontFamily: "Inter, sans-serif",
+            }}
+          >
+            Previous
+          </button>
+          <span className="text-xs px-2 text-gray-500">Page {currentPage} of {totalPages}</span>
+          <button
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            style={{
+              padding: "4px 12px",
+              border: "1px solid #E5E7EB",
+              borderRadius: 6,
+              fontSize: "0.78rem",
+              color: currentPage === totalPages ? "#9CA3AF" : "#374151",
+              background: currentPage === totalPages ? "#F3F4F6" : "#FFFFFF",
+              cursor: currentPage === totalPages ? "not-allowed" : "pointer",
+              fontFamily: "Inter, sans-serif",
+            }}
+          >
+            Next
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1261,6 +1357,61 @@ export function IAMPortal() {
   const [calendarTables, setCalendarTables] = useState<CalendarMonitor[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>("active-directory");
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const getUser = async () => {
+      const { data } = await supabase.auth.getUser();
+      setUserEmail(data.user?.email || null);
+    };
+    getUser();
+    
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+  
+  // Change Password States
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Passwords do not match.");
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setPasswordError("Password must be at least 6 characters.");
+      return;
+    }
+
+    setPasswordLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setPasswordLoading(false);
+
+    if (error) {
+      setPasswordError(error.message);
+    } else {
+      toast.success("Password updated successfully.");
+      setIsPasswordModalOpen(false);
+      setNewPassword('');
+      setConfirmPassword('');
+    }
+  };
+
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -1342,20 +1493,56 @@ export function IAMPortal() {
           </div>
         </div>
         
-        <button
-          onClick={() => setIsLogoutModalOpen(true)}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-white transition-all duration-200"
-          style={{ 
-            border: "1px solid rgba(255,255,255,0.4)", 
-            background: "transparent",
-            cursor: "pointer"
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.1)")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-        >
-          <LogOut size={16} />
-          <span className="text-sm font-semibold">Logout</span>
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            onClick={() => setShowUserMenu(!showUserMenu)}
+            className="flex items-center justify-center w-10 h-10 rounded-full text-white transition-all duration-200"
+            style={{ 
+              border: "1px solid rgba(255,255,255,0.4)", 
+              background: "transparent",
+              cursor: "pointer"
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.1)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            <UserCircle2 size={20} />
+          </button>
+
+          {showUserMenu && (
+            <div className="absolute right-0 mt-2 w-56 rounded-lg bg-white shadow-lg border border-gray-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/50">
+                <p className="text-xs text-gray-500 font-medium">Logged in as</p>
+                <p className="text-sm font-bold text-gray-900 truncate" title={userEmail || 'User'}>
+                  {userEmail || 'Loading...'}
+                </p>
+              </div>
+              
+              <div className="p-1.5">
+                <button
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    setIsPasswordModalOpen(true);
+                  }}
+                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-700 font-medium rounded-md hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+                >
+                  <Key className="w-4 h-4" />
+                  Change Password
+                </button>
+                
+                <button
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    setIsLogoutModalOpen(true);
+                  }}
+                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-600 font-medium rounded-md hover:bg-red-50 transition-colors mt-0.5"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Logout
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </header>
 
       {/* ── Main Content Area ── */}
@@ -1434,6 +1621,75 @@ export function IAMPortal() {
               >
                 Confirm Logout
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {isPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.4)" }}>
+          <div className="bg-white rounded-xl shadow-2xl w-[400px] overflow-hidden" style={{ animation: "fadeIn 0.2s ease-out" }}>
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center gap-3">
+              <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+                <Lock size={20} />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">Change Password</h3>
+            </div>
+            
+            <div className="p-6">
+              <form onSubmit={handleChangePassword} className="flex flex-col gap-4">
+                {passwordError && (
+                  <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                    <AlertTriangle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
+                    <p className="text-red-700 text-sm">{passwordError}</p>
+                  </div>
+                )}
+                
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-sm font-semibold text-gray-700">New Password</label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm outline-none focus:ring-2 focus:ring-[#4B0082]/40 transition-all"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-sm font-semibold text-gray-700">Confirm New Password</label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm outline-none focus:ring-2 focus:ring-[#4B0082]/40 transition-all"
+                  />
+                </div>
+                
+                <div className="flex justify-end gap-3 mt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPasswordModalOpen(false);
+                      setNewPassword('');
+                      setConfirmPassword('');
+                      setPasswordError('');
+                    }}
+                    className="px-4 py-2 rounded-lg font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={passwordLoading}
+                    className="px-6 py-2 rounded-lg font-semibold text-white transition-all shadow-md"
+                    style={{ background: "#4B0082" }}
+                  >
+                    {passwordLoading ? 'Updating...' : 'Update Password'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

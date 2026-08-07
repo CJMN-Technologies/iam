@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -79,6 +79,26 @@ export function Login() {
   const [error, setError] = useState("");
   const [shaking, setShaking] = useState(false);
 
+  useEffect(() => {
+    // 1. Restore email if remembered
+    const isRemembered = localStorage.getItem('rememberMe') === 'true';
+    setRememberMe(isRemembered);
+    if (isRemembered) {
+      const savedEmail = localStorage.getItem('rememberedEmail');
+      if (savedEmail) {
+        setEmail(savedEmail);
+      }
+    }
+
+    // 2. Check if already logged in via persistent session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        sessionStorage.setItem("isAuthenticated", "true");
+        navigate("/iam-portal");
+      }
+    });
+  }, [navigate]);
+
   const triggerShake = () => {
     setShaking(true);
     setTimeout(() => setShaking(false), 500);
@@ -102,6 +122,11 @@ export function Login() {
           setError(authError.message);
           triggerShake();
         } else {
+          if (rememberMe) {
+            localStorage.setItem('rememberedEmail', email.trim());
+          } else {
+            localStorage.removeItem('rememberedEmail');
+          }
           sessionStorage.setItem("isAuthenticated", "true");
           navigate("/iam-portal");
         }
@@ -369,7 +394,15 @@ export function Login() {
                     <input
                       type="checkbox"
                       checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRememberMe(checked);
+                        if (checked) {
+                          localStorage.setItem('rememberMe', 'true');
+                        } else {
+                          localStorage.removeItem('rememberMe');
+                        }
+                      }}
                       className="w-4 h-4 rounded accent-[#4B0082]"
                       style={{ accentColor: "#4B0082" }}
                     />
