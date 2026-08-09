@@ -209,28 +209,7 @@ export function Login() {
               </div>
             </div>
 
-            {/* Status Pill */}
-            <div
-              className="flex items-center justify-center gap-2 px-5 py-2 rounded-full border w-full max-w-[28rem]"
-              style={{
-                background: "rgba(255,255,255,0.10)",
-                borderColor: "rgba(255,255,255,0.20)",
-              }}
-            >
-              <span
-                className="w-2 h-2 rounded-full bg-green-400 flex-shrink-0"
-                style={{
-                  boxShadow: "0 0 6px 2px rgba(74,222,128,0.7)",
-                  animation: "pulse 2s cubic-bezier(0.4,0,0.6,1) infinite",
-                }}
-              />
-              <span
-                className="text-green-300 uppercase tracking-widest"
-                style={{ fontSize: "0.65rem", fontWeight: 600 }}
-              >
-                System Online — Secure Access Required
-              </span>
-            </div>
+
           </motion.div>
 
           {/* ── Login Card ── */}
