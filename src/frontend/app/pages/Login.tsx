@@ -112,7 +112,7 @@ export function Login() {
       setLoading(true);
 
       if (email.trim() && password.trim()) {
-        const { error: authError } = await supabase.auth.signInWithPassword({
+        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password: password,
         });
@@ -122,11 +122,41 @@ export function Login() {
           setError(authError.message);
           triggerShake();
         } else {
+          const userIdentifier = authData.user?.id || authData.user?.email || email.trim();
+
+          // Check if account is active on another device (Device 2 Login Block)
+          const { data: canLogin } = await supabase.schema('iam').rpc('can_account_login', {
+            p_user_id: userIdentifier
+          });
+
+          if (canLogin && canLogin.allowed === false) {
+            await supabase.auth.signOut();
+            setLoading(false);
+            setError(canLogin.message || "Account is currently active on another device. Please log out from the active device or wait 10s before signing in here.");
+            triggerShake();
+            return;
+          }
+
           if (rememberMe) {
             localStorage.setItem('rememberedEmail', email.trim());
           } else {
             localStorage.removeItem('rememberedEmail');
           }
+
+          // Single Active Device Session Control
+          const sessionToken = crypto.randomUUID();
+          localStorage.setItem("active_session_token", sessionToken);
+          localStorage.setItem("active_user_identity", userIdentifier);
+
+          try {
+            await supabase.schema('iam').rpc('register_login_session', {
+              p_user_id: userIdentifier,
+              p_session_token: sessionToken
+            });
+          } catch (err) {
+            console.error("Failed to register session token:", err);
+          }
+
           sessionStorage.setItem("isAuthenticated", "true");
           navigate("/iam-portal");
         }
@@ -246,11 +276,12 @@ export function Login() {
               <AnimatePresence>
                 {error && (
                   <motion.div
-                    className="flex items-start gap-3 px-4 py-3 rounded-lg"
+                    className="flex items-start gap-3 px-4 py-3.5"
                     style={{
                       background: "#FEF2F2",
-                      border: "1px solid #FECACA",
-                      borderRadius: "8px",
+                      border: "1px solid #FCA5A5",
+                      borderRadius: "12px",
+                      boxShadow: "0 2px 6px rgba(220,38,38,0.08)"
                     }}
                     initial={{ opacity: 0, height: 0, marginBottom: 0 }}
                     animate={{ opacity: 1, height: "auto", marginBottom: 0 }}
@@ -258,15 +289,17 @@ export function Login() {
                     transition={{ duration: 0.25 }}
                   >
                     <AlertCircle
-                      size={16}
-                      className="text-red-500 flex-shrink-0 mt-0.5"
+                      size={18}
+                      className="text-red-600 flex-shrink-0 mt-0.5"
                     />
-                    <p
-                      className="text-red-700"
-                      style={{ fontSize: "0.78rem", lineHeight: 1.5 }}
-                    >
-                      {error}
-                    </p>
+                    <div className="flex flex-col text-left">
+                      <p style={{ fontSize: "0.78rem", fontWeight: 700, color: "#991B1B", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        Access Blocked
+                      </p>
+                      <p style={{ fontSize: "0.82rem", color: "#7F1D1D", fontWeight: 500, lineHeight: 1.45, marginTop: 2 }}>
+                        {error}
+                      </p>
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>

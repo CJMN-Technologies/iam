@@ -77,15 +77,17 @@ export const LRT2_STATIONS = [
 
 
 
-const ROLES = ["All Roles", "Command Center Officer", "Ground Control Staff"];
+const ROLES = ["All Roles", "Provision Officer", "Command Center Officer", "Ground Control Staff"];
 
 // ─── Toggle Switch ────────────────────────────────────────────────────────────
-function ToggleSwitch({ active, onToggle }: { readonly active: boolean; readonly onToggle: () => void }) {
+function ToggleSwitch({ active, onToggle, disabled }: { readonly active: boolean; readonly onToggle: () => void; readonly disabled?: boolean }) {
   return (
     <button
       type="button"
-      onClick={onToggle}
-      className="relative inline-flex items-center flex-shrink-0 focus:outline-none"
+      onClick={disabled ? undefined : onToggle}
+      disabled={disabled}
+      title={disabled ? "Provision Officer status cannot be toggled off" : undefined}
+      className={`relative inline-flex items-center flex-shrink-0 focus:outline-none ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
       style={{ width: 44, height: 24 }}
       aria-label={active ? "Deactivate" : "Activate"}
     >
@@ -136,7 +138,10 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
       u.last_name.toLowerCase().includes(search.toLowerCase()) ||
       u.role.toLowerCase().includes(search.toLowerCase()) ||
       u.mobile.includes(search);
-    const matchRole = roleFilter === "All Roles" || u.role === roleFilter;
+    const matchRole =
+      roleFilter === "All Roles" ||
+      (roleFilter === "Provision Officer" && (u.role === "PO-ADMIN" || u.role === "Provision Officer" || u.role === "Superadmin")) ||
+      u.role === roleFilter;
     return matchSearch && matchRole;
   });
 
@@ -314,19 +319,26 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
 
                   {/* System Role */}
                   <td style={{ padding: "14px 20px" }}>
-                    <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
-                      style={{
-                        background: user.role === "Command Center Officer" ? "#EDE9FE" : "#E0F2FE",
-                        color: user.role === "Command Center Officer" ? "#4B0082" : "#0284C7",
-                        boxShadow: user.role === "Ground Control Staff" ? "0 0 8px rgba(2, 132, 199, 0.25)" : "none",
-                        fontSize: "0.75rem",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {user.role === "Command Center Officer" ? <Shield size={11} /> : <HardHat size={11} />}
-                      {user.role}
-                    </span>
+                    {(() => {
+                      const isPoAdmin = user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin";
+                      const displayRole = isPoAdmin ? "Provision Officer" : user.role;
+                      const roleBg = isPoAdmin ? "#FEF3C7" : user.role === "Command Center Officer" ? "#EDE9FE" : "#E0F2FE";
+                      const roleColor = isPoAdmin ? "#D97706" : user.role === "Command Center Officer" ? "#4B0082" : "#0284C7";
+                      return (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
+                          style={{
+                            background: roleBg,
+                            color: roleColor,
+                            fontSize: "0.75rem",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {isPoAdmin || user.role === "Command Center Officer" ? <Shield size={11} /> : <HardHat size={11} />}
+                          {displayRole}
+                        </span>
+                      );
+                    })()}
                   </td>
 
                   {/* Mobile Number */}
@@ -340,6 +352,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                       <ToggleSwitch
                         active={user.status === "active"}
                         onToggle={() => toggleStatus(user.id, user.status)}
+                        disabled={user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin"}
                       />
                     </div>
                   </td>
@@ -496,33 +509,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                 </div>
               </div>
 
-              {/* DSS Metrics */}
-              <div>
-                <h5 className="text-sm font-bold text-gray-900 border-b border-gray-200 pb-2 mb-4">Decision Support Metrics</h5>
-                {selectedUser.role === "Command Center Officer" ? (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1 bg-white p-3 rounded-lg border border-gray-100 shadow-sm">
-                      <span className="text-xs font-medium text-gray-500">Predictions Reviewed</span>
-                      <span className="text-xl font-bold text-[#4B0082]">0</span>
-                    </div>
-                    <div className="flex flex-col gap-1 bg-white p-3 rounded-lg border border-gray-100 shadow-sm">
-                      <span className="text-xs font-medium text-gray-500">Alerts Processed</span>
-                      <span className="text-xl font-bold text-[#4B0082]">0</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1 bg-white p-3 rounded-lg border border-gray-100 shadow-sm">
-                      <span className="text-xs font-medium text-gray-500">Incident Reports Filed</span>
-                      <span className="text-xl font-bold text-[#4B0082]">0</span>
-                    </div>
-                    <div className="flex flex-col gap-1 bg-white p-3 rounded-lg border border-gray-100 shadow-sm">
-                      <span className="text-xs font-medium text-gray-500">Assigned Stations</span>
-                      <span className="text-sm font-bold text-gray-900 mt-1">{selectedUser.station || "Unassigned"}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
+
             </div>
             {/* Footer */}
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-between items-center">
@@ -998,11 +985,18 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
 }
 
 // ─── Audit Logs Tab ───────────────────────────────────────────────────────────
-function AuditLogsTab({ logs }: { logs: AuditEntry[] }) {
+function AuditLogsTab({ logs, onRefresh }: { logs: AuditEntry[]; onRefresh: () => Promise<void> }) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [refreshing, setRefreshing] = useState(false);
   const ITEMS_PER_PAGE = 10;
   const totalPages = Math.max(1, Math.ceil(logs.length / ITEMS_PER_PAGE));
   const currentItems = logs.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await onRefresh();
+    setRefreshing(false);
+  };
 
   const resultConfig = {
     success: { icon: <CheckCircle2 size={14} />, color: "#16A34A", bg: "#F0FDF4", border: "#BBF7D0", label: "SUCCESS" },
@@ -1022,19 +1016,30 @@ function AuditLogsTab({ logs }: { logs: AuditEntry[] }) {
             Full chronological record of all IAM provisioning actions.
           </p>
         </div>
-        <span
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full"
-          style={{ background: "#EDE9FE", color: "#4B0082", fontSize: "0.72rem", fontWeight: 600 }}
-        >
-          {logs.length} entries
-        </span>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#4B0082] bg-[#EDE9FE] border border-[#DDD6FE] rounded-lg hover:bg-[#DDD6FE] transition disabled:opacity-50"
+            style={{ cursor: "pointer" }}
+          >
+            <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+            Refresh
+          </button>
+          <span
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full"
+            style={{ background: "#EDE9FE", color: "#4B0082", fontSize: "0.72rem", fontWeight: 600 }}
+          >
+            {logs.length} entries
+          </span>
+        </div>
       </div>
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse">
           <thead>
             <tr style={{ background: "#F9FAFB", borderBottom: "1px solid #E5E7EB" }}>
-              {["Timestamp", "Actor", "Action", "Target", "Result"].map((h) => (
+              {["Timestamp", "Performed By", "Action", "Target", "Result"].map((h) => (
                 <th
                   key={h}
                   style={{
@@ -1166,24 +1171,41 @@ function AuditLogsTab({ logs }: { logs: AuditEntry[] }) {
   );
 }
 
-// ─── IAM Portal Page ──────────────────────────────────────────────────────────
 // ─── Scraper Feed Tab ────────────────────────────────────────────────────────
-function ScraperFeedTab({ events, onSync }: { events: ScraperEvent[], onSync: () => void }) {
+function ScraperFeedTab({ events, onSync, onRefresh }: { events: ScraperEvent[]; onSync: () => void; onRefresh: () => Promise<void> }) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [refreshing, setRefreshing] = useState(false);
   const ITEMS_PER_PAGE = 10;
   const totalPages = Math.max(1, Math.ceil(events.length / ITEMS_PER_PAGE));
   const currentItems = events.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await onRefresh();
+    setRefreshing(false);
+  };
 
   return (
     <div className="bg-white overflow-hidden mt-6 flex flex-col" style={{ borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.05)", border: "1px solid #E5E7EB", minHeight: "500px" }}>
       <div className="px-6 py-5 border-b flex items-center justify-between" style={{ borderColor: "#F3F4F6" }}>
         <div>
           <h2 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#111827" }}>Scraping Quality Control</h2>
-          <p style={{ fontSize: "0.78rem", color: "#6B7280", marginTop: 2 }}>Monitor incoming social media and lgu feeds.</p>
+          <p style={{ fontSize: "0.78rem", color: "#6B7280", marginTop: 2 }}>Monitor incoming social media and LGU feeds in real time.</p>
         </div>
-        <button onClick={onSync} className="px-4 py-2 bg-[#4B0082] text-white text-sm font-semibold rounded-lg hover:bg-[#3d006a] transition">
-          Trigger Re-sync
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#4B0082] bg-[#EDE9FE] border border-[#DDD6FE] rounded-lg hover:bg-[#DDD6FE] transition disabled:opacity-50"
+            style={{ cursor: "pointer" }}
+          >
+            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            Refresh Feed
+          </button>
+          <button onClick={onSync} className="px-4 py-2 bg-[#4B0082] text-white text-xs font-semibold rounded-lg hover:bg-[#3d006a] transition shadow-sm" style={{ cursor: "pointer" }}>
+            Trigger Re-sync
+          </button>
+        </div>
       </div>
       <div className="overflow-x-auto flex-1">
         <table className="w-full border-collapse">
@@ -1261,19 +1283,36 @@ function ScraperFeedTab({ events, onSync }: { events: ScraperEvent[], onSync: ()
   );
 }
 
-
 // ─── Calendar Monitor Tab ─────────────────────────────────────────────────────
-function CalendarMonitorTab({ tables }: { tables: CalendarMonitor[] }) {
+function CalendarMonitorTab({ tables, onRefresh }: { tables: CalendarMonitor[]; onRefresh: () => Promise<void> }) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [refreshing, setRefreshing] = useState(false);
   const ITEMS_PER_PAGE = 10;
   const totalPages = Math.max(1, Math.ceil(tables.length / ITEMS_PER_PAGE));
   const currentItems = tables.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await onRefresh();
+    setRefreshing(false);
+  };
+
   return (
     <div className="bg-white overflow-hidden mt-6 flex flex-col" style={{ borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.05)", border: "1px solid #E5E7EB", minHeight: "500px" }}>
-      <div className="px-6 py-5 border-b" style={{ borderColor: "#F3F4F6" }}>
-        <h2 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#111827" }}>Calendar Ingestion Monitor</h2>
-        <p style={{ fontSize: "0.78rem", color: "#6B7280", marginTop: 2 }}>Monitor academic calendar scraping jobs.</p>
+      <div className="px-6 py-5 border-b flex items-center justify-between" style={{ borderColor: "#F3F4F6" }}>
+        <div>
+          <h2 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#111827" }}>Calendar Ingestion Monitor</h2>
+          <p style={{ fontSize: "0.78rem", color: "#6B7280", marginTop: 2 }}>Monitor academic calendar scraping jobs.</p>
+        </div>
+        <button
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#4B0082] bg-[#EDE9FE] border border-[#DDD6FE] rounded-lg hover:bg-[#DDD6FE] transition disabled:opacity-50"
+          style={{ cursor: "pointer" }}
+        >
+          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          Refresh
+        </button>
       </div>
       <div className="overflow-x-auto flex-1">
         <table className="w-full border-collapse">
@@ -1431,6 +1470,28 @@ export function IAMPortal() {
         navigate("/", { replace: true });
         return;
       }
+
+      // Single Active Device Session Control Check
+      const localSessionToken = localStorage.getItem("active_session_token");
+      const userEmail = session.user.email;
+
+      if (userEmail && localSessionToken) {
+        const { data: isValid } = await supabase.rpc('check_active_session', {
+          p_user_id: userEmail,
+          p_session_token: localSessionToken
+        });
+
+        if (isValid === false) {
+          toast.error("Account active on another device", {
+            description: "Your account was logged in from another device. You have been logged out.",
+          });
+          await supabase.auth.signOut();
+          sessionStorage.removeItem("isAuthenticated");
+          localStorage.removeItem("active_session_token");
+          navigate("/", { replace: true });
+          return;
+        }
+      }
       
       const { data: roleData, error: roleError } = await supabase.schema('iam').rpc('current_user_role');
       if (roleError || roleData !== 'Provision Officer') {
@@ -1457,8 +1518,75 @@ export function IAMPortal() {
 
       setLoading(false);
     };
+
     checkAuthAndFetch();
+
+    // Periodic Heartbeat Check (Every 10 Seconds)
+    const sessionInterval = setInterval(async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const localToken = localStorage.getItem("active_session_token");
+      if (session?.user?.email && localToken) {
+        const { data: isValid } = await supabase.rpc('check_active_session', {
+          p_user_id: session.user.email,
+          p_session_token: localToken
+        });
+        if (isValid === false) {
+          toast.error("Account active on another device", {
+            description: "Your account was logged in from another device. You have been logged out.",
+          });
+          await supabase.auth.signOut();
+          sessionStorage.removeItem("isAuthenticated");
+          return;
+        }
+        // Touch heartbeat to keep active session fresh every 10 seconds
+        await supabase.schema('iam').rpc('touch_user_heartbeat', { p_user_id: session.user.email });
+      }
+    }, 10000);
+
+    // Instant 0-second release on browser tab/window close
+    const handleBeforeUnload = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user?.email) {
+        await supabase.schema('iam').rpc('clear_login_session', { p_user_id: session.user.email });
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      clearInterval(sessionInterval);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
   }, [navigate]);
+
+  const handleRefreshAuditLogs = async () => {
+    const { data: aData, error: aError } = await supabase.schema('iam').from('audit_logs').select('*').order('created_at', { ascending: false });
+    if (aError) {
+      toast.error("Failed to refresh audit logs");
+    } else if (aData) {
+      setAuditLogs(aData);
+      toast.success("System Audit Logs refreshed");
+    }
+  };
+
+  const handleRefreshScraperEvents = async () => {
+    const { data: eData, error: eError } = await supabase.schema('external').from('academic_lgu_events').select('*').order('post_date', { ascending: false }).limit(50);
+    if (eError) {
+      toast.error("Failed to refresh scraper feed");
+    } else if (eData) {
+      setScraperEvents(eData);
+      toast.success("Scraping Quality Control feed refreshed");
+    }
+  };
+
+  const handleRefreshCalendarTables = async () => {
+    const { data: cData, error: cError } = await supabase.schema('external').from('processed_calendar_tables').select('*').order('last_processed_at', { ascending: false });
+    if (cError) {
+      toast.error("Failed to refresh calendar monitor");
+    } else if (cData) {
+      setCalendarTables(cData);
+      toast.success("Calendar Ingestion Monitor refreshed");
+    }
+  };
 
   const handleSyncScraper = async () => {
      toast.success("Triggered Re-sync of academic LGU events.");
@@ -1493,20 +1621,30 @@ export function IAMPortal() {
           </div>
         </div>
         
-        <div className="relative" ref={menuRef}>
-          <button
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            className="flex items-center justify-center w-10 h-10 rounded-full text-white transition-all duration-200"
-            style={{ 
-              border: "1px solid rgba(255,255,255,0.4)", 
-              background: "transparent",
-              cursor: "pointer"
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.1)")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-          >
-            <UserCircle2 size={20} />
-          </button>
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          {/* Date: formatted same as Dashboard */}
+          <div className="text-white text-xs sm:text-sm font-medium font-['Inter'] whitespace-nowrap">
+            {new Date().toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric'
+            })}
+          </div>
+
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setShowUserMenu(!showUserMenu)}
+              className="flex items-center justify-center w-10 h-10 rounded-full text-white transition-all duration-200"
+              style={{ 
+                border: "1px solid rgba(255,255,255,0.4)", 
+                background: "transparent",
+                cursor: "pointer"
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.1)")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+            >
+              <UserCircle2 size={20} />
+            </button>
 
           {showUserMenu && (
             <div className="absolute right-0 mt-2 w-56 rounded-lg bg-white shadow-lg border border-gray-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -1543,7 +1681,8 @@ export function IAMPortal() {
             </div>
           )}
         </div>
-      </header>
+      </div>
+    </header>
 
       {/* ── Main Content Area ── */}
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
@@ -1581,9 +1720,9 @@ export function IAMPortal() {
               <>
                 {activeTab === "active-directory" && <ActiveDirectoryTab users={users} setUsers={setUsers} />}
                 {activeTab === "provision"        && <ProvisionTab onAddUser={handleAddUser} onSuccess={handleProvisionSuccess} usersLength={users.length} />}
-                {activeTab === "audit-logs"       && <AuditLogsTab logs={auditLogs} />}
-                {activeTab === "scraper-feed"     && <ScraperFeedTab events={scraperEvents} onSync={handleSyncScraper} />}
-                {activeTab === "calendar-monitor" && <CalendarMonitorTab tables={calendarTables} />}
+                {activeTab === "audit-logs"       && <AuditLogsTab logs={auditLogs} onRefresh={handleRefreshAuditLogs} />}
+                {activeTab === "scraper-feed"     && <ScraperFeedTab events={scraperEvents} onSync={handleSyncScraper} onRefresh={handleRefreshScraperEvents} />}
+                {activeTab === "calendar-monitor" && <CalendarMonitorTab tables={calendarTables} onRefresh={handleRefreshCalendarTables} />}
               </>
             )}
           </div>
@@ -1613,8 +1752,19 @@ export function IAMPortal() {
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  supabase.auth.signOut().then(() => { sessionStorage.removeItem("isAuthenticated"); navigate("/"); });
+                onClick={async () => {
+                  const { data: { session } } = await supabase.auth.getSession();
+                  if (session?.user?.email) {
+                    try {
+                      await supabase.schema('iam').rpc('clear_login_session', { p_user_id: session.user.email });
+                    } catch (e) {
+                      console.error("Failed to clear session:", e);
+                    }
+                  }
+                  await supabase.auth.signOut();
+                  sessionStorage.removeItem("isAuthenticated");
+                  localStorage.removeItem("active_session_token");
+                  navigate("/");
                 }}
                 className="flex-1 px-4 py-2.5 bg-red-600 border border-transparent rounded-lg text-sm font-semibold text-white hover:bg-red-700 transition-colors shadow-sm"
                 style={{ cursor: "pointer" }}
