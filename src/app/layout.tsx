@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import '../frontend/styles/index.css';
 
 export const metadata: Metadata = {
-  title: 'Group 11 Superadmin',
-  description: 'Superadmin Dashboard',
+  title: 'Identity Access and Management Portal',
+  description: 'Identity Access and Management Portal',
 };
 
 export default function RootLayout({

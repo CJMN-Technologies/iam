@@ -9,6 +9,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 
 function createWindow() {
   const mainWindow = new BrowserWindow({
+    title: 'Identity Access and Management Portal',
     width: 1280,
     height: 800,
     webPreferences: {

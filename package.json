@@ -15,7 +15,7 @@
   },
   "build": {
     "appId": "com.group11.iam",
-    "productName": "Group 11 IAM Portal",
+    "productName": "Identity Access and Management Portal",
     "directories": {
       "output": "dist"
     },
