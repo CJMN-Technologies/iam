@@ -1,31 +1,115 @@
-# Group 11 Superadmin (Web Admin Portal)
+# Identity and Access Management (IAM) Superadmin Portal
 
-A secure Next.js web portal dedicated to Identity and Access Management (IAM) and system oversight for Super Administrators.
+A centralized Next.js administrative portal engineered for user lifecycle provisioning, fine-grained Role-Based Access Control (RBAC), and security audit tracking across the LRT-2 operations suite. The IAM Portal serves as the single source of truth for authenticating and authorizing personnel across the **Command Center Decision Support Dashboard** and the **Ground Control Mobile Application**.
 
-## Tech Stack
-- **Framework:** Next.js (v16.2)
-- **Styling:** TailwindCSS (v4.1)
-- **UI Components:** Radix UI primitives
-- **Data Visualization:** Recharts
-- **Icons:** Lucide React
-- **Package Manager:** Designed with `pnpm` in mind, but supports `npm`.
+---
 
-## Installation & Execution
+## 1. Architecture & Directory Structure
 
-1. Navigate to the superadmin directory:
-   ```bash
-   cd Group11superadmin
-   ```
+```text
+Identity Access and Management Portal/
+├── electron/
+│   ├── main.js                          # Desktop lifecycle wrapper & native window integration
+│   └── preload.js                       # Sandboxed context bridge
+├── src/
+│   ├── backend/
+│   │   └── supabase.ts                  # Supabase client singleton for "iam" schema operations
+│   └── frontend/
+│       ├── app/
+│       │   ├── components/              # Reusable UI widgets, modals, badges, and form controls
+│       │   ├── pages/
+│       │   │   ├── Login.tsx            # Multi-factor admin authentication interface
+│       │   │   └── IAMPortal.tsx        # Comprehensive user directory, role management & audit log cockpit
+│       │   ├── App.tsx                  # Root state provider and layout router
+│       │   └── routes.tsx               # Client-side protected route boundaries
+│       ├── imports/                     # Design tokens, SVG assets, and custom typography
+│       └── styles/                      # Global CSS, Tailwind v4 theme, and CSS variables
+├── .env.example                         # Environment variable configuration template
+├── next.config.mjs                      # Next.js build and optimization settings
+├── package.json                         # Dependencies and build targets
+└── README.md                            # Comprehensive Technical Documentation
+```
 
-2. Install the dependencies:
-   ```bash
-   npm install
-   # or `pnpm install`
-   ```
+---
 
-3. Run the Next.js development server:
-   ```bash
-   npm run dev
-   ```
+## 2. Core Functional Modules
 
-4. Access the web interface at the localhost port provided in the terminal (usually `http://localhost:3000`).
+### 2a. Role-Based Access Control (RBAC) & Persona Management
+The portal enforces strict separation of duties across four standardized operational tiers:
+
+| Role Title | ID Prefix | Permissions & Scope |
+|---|:---:|---|
+| **Super Administrator** | `SAxxxx` | Line-wide system configuration, database schema management, and root audit oversight. |
+| **Provisioning Officer** | `POxxxx` | Creation, suspension, password reset, and credential provisioning for all transit staff. |
+| **Command Center Officer** | `CCOxxxx` | Decision intelligence dashboard operations, scenario simulation, and prescriptive dispatching. |
+| **Ground Control Staff** | `GCSxxxx` | Field mobile checklist execution, passenger surge verification, and real-time incident reporting. |
+
+### 2b. User Lifecycle & Credential Management
+* **Standardized Application IDs**: Automatically generates human-readable identifier sequences (`PO0001`, `CCO0012`, `GCS0045`) replacing raw UUID hashes.
+* **Instant Provisioning & Deprovisioning**: Create new station officers, assign authorized LRT-2 station corridors, and revoke compromised accounts with single-click immediate token invalidation.
+* **Granular Status Toggling**: Support for `Active`, `Suspended`, `On Leave`, and `Deactivated` account states with real-time enforcement across active mobile and dashboard sessions.
+
+### 2c. Administrative Audit Logging (`iam.audit_logs`)
+* Every administrative action performed within the portal is immutably recorded in the database:
+  * **Actor Metadata**: Provisioning Officer ID, full name, and source IP address.
+  * **Action Payload**: Target user ID, changed role/station permissions, before/after state diffs, and reason codes.
+  * **Timestamp & Sequence**: Microsecond-precision ISO-8601 timestamps indexed under standardized `AUDxxxxxx` log keys.
+
+---
+
+## 3. Database Schema & RLS Guardrails (`"iam"` Schema)
+
+The portal interfaces directly with the dedicated `"iam"` schema in PostgreSQL:
+
+| Table / View | Key Entity | Purpose |
+|---|:---:|---|
+| `iam.users` | `user_id` (`PK`) | Central user registry storing usernames, encrypted hashes, assigned roles, station assignments, and account statuses. |
+| `iam.roles` | `role_id` (`PK`) | System role definitions with permission bitmasks and scope descriptors. |
+| `iam.audit_logs` | `audit_id` (`PK`) | Immutable audit trail capturing all credential creation, edits, and security events. |
+| `iam.user_sessions` | `session_id` (`PK`)| Active JWT session tracking with automatic idle expiration. |
+
+### Row-Level Security (RLS) Directives
+* Direct modification of `iam.users` is strictly restricted to authenticated users bearing `role = 'Super Administrator'` or `role = 'Provisioning Officer'`.
+* Audit log records (`iam.audit_logs`) are append-only; update and delete operations are revoked at the database role level.
+
+---
+
+## 4. Tech Stack & Dependencies
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Framework** | Next.js (v16.2) | Fast SSR/Client routing & component compilation |
+| **Desktop Wrapper** | Electron | Standalone desktop administration client |
+| **Styling** | TailwindCSS & Radix UI | Modern, accessible user interface primitives |
+| **Data Visualization**| Recharts & Lucide React | Activity charts, role distributions, and iconography |
+| **Database Client** | Supabase JS (`@supabase/supabase-js`) | Direct schema-isolated PostgreSQL transactions |
+
+---
+
+## 5. Installation & Execution
+
+### 1. Environment Setup
+Create a `.env.local` file in the root directory:
+```ini
+NEXT_PUBLIC_SUPABASE_URL=https://<your-supabase-project-id>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-supabase-anon-key>
+```
+
+### 2. Dependency Installation
+```bash
+npm install
+# or `pnpm install`
+```
+
+### 3. Running in Development
+```bash
+# Start Next.js development server on http://localhost:3000
+npm run dev
+```
+
+### 4. Desktop Packaging
+```bash
+# Compile and package standalone desktop executable
+npm run build
+npm run package:win
+```
