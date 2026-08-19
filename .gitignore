@@ -12,6 +12,8 @@
 
 # production
 /build
+/dist/
+output.log
 
 # misc
 .DS_Store

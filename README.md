@@ -91,8 +91,17 @@ The portal interfaces directly with the dedicated `"iam"` schema in PostgreSQL:
 ### 1. Environment Setup
 Create a `.env.local` file in the root directory:
 ```ini
+# Supabase Connectivity
 NEXT_PUBLIC_SUPABASE_URL=https://<your-supabase-project-id>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-supabase-anon-key>
+
+# Forgot Password / SMTP Configuration
+SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=<your-email>
+SMTP_PASS=<your-app-password>
+SMTP_FROM="Sender Name <sender@example.com>"
 ```
 
 ### 2. Dependency Installation
@@ -109,7 +118,9 @@ npm run dev
 
 ### 4. Desktop Packaging
 ```bash
-# Compile and package standalone desktop executable
-npm run build
-npm run package:win
+# 1. Build the production static export
+npx next build
+
+# 2. Package into a Windows .exe installer
+npx electron-builder --win nsis
 ```
