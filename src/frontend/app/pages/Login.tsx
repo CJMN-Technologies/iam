@@ -182,8 +182,16 @@ export function Login() {
               p_user_id: userIdentifier,
               p_session_token: sessionToken
             });
+
+            // Record Super Admin Login in System Audit Logs
+            await supabase.schema('iam').from('audit_logs').insert({
+              actor_username: email.trim(),
+              action: "System Login",
+              target: "IAM Portal (Provision Officer)",
+              result: "success"
+            });
           } catch (err) {
-            console.error("Failed to register session token:", err);
+            console.error("Failed to register session / audit log:", err);
           }
 
           sessionStorage.setItem("isAuthenticated", "true");
