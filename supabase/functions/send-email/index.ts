@@ -1,0 +1,130 @@
+import "@supabase/functions-js/edge-runtime.d.ts";
+import nodemailer from "npm:nodemailer";
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+Deno.serve(async (req) => {
+  // Handle CORS preflight requests
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  try {
+    const body = await req.json();
+    const { type, email, password, firstName, lastName, role, username } = body;
+
+    if (!email || !type) {
+      throw new Error('Missing required fields: email and type');
+    }
+
+    // Configure nodemailer with SMTP credentials from Supabase secrets
+    const transporter = nodemailer.createTransport({
+      host: Deno.env.get('SMTP_HOST'),
+      port: Number(Deno.env.get('SMTP_PORT')) || 587,
+      secure: Number(Deno.env.get('SMTP_PORT')) === 465,
+      auth: {
+        user: Deno.env.get('SMTP_USER'),
+        pass: Deno.env.get('SMTP_PASS'),
+      },
+    });
+
+    let mailOptions = {};
+
+    if (type === 'send-credentials') {
+      if (!password || !firstName || !lastName || !role || !username) {
+        throw new Error('Missing required fields for send-credentials');
+      }
+      mailOptions = {
+        from: Deno.env.get('SMTP_FROM') || '"IAM Portal" <no-reply@example.com>',
+        to: email,
+        subject: 'Welcome to the LRT2 IAM Portal - Your Credentials',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+            <h2 style="color: #4B0082;">Welcome to the LRT2 Command Center</h2>
+            <p>Dear ${firstName} ${lastName},</p>
+            <p>Your account has been successfully provisioned on the Identity and Access Management (IAM) Portal.</p>
+            <p>You have been assigned the role of <strong>${role}</strong>.</p>
+            
+            <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
+              <h3 style="margin-top: 0; color: #1f2937;">Your Login Credentials</h3>
+              <p style="margin: 5px 0;"><strong>System Username:</strong> ${username}</p>
+              <p style="margin: 5px 0;"><strong>Email Address:</strong> ${email}</p>
+              <p style="margin: 5px 0;"><strong>Password:</strong> <span style="font-family: monospace; font-size: 1.1em;">${password}</span></p>
+            </div>
+
+            <p><em>Please note: You should change your password upon your first login. Do not share your security credentials with anyone.</em></p>
+            <p style="margin-top: 30px;">Best regards,<br><strong>LRT2 System Administrator</strong></p>
+          </div>
+        `,
+      };
+    } else if (type === 'forgot-password') {
+      // 1. Generate a secure temporary password
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
+      let tempPassword = '';
+      for (let i = 0; i < 12; i++) {
+        tempPassword += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      
+      // 2. Update the user's password in Supabase Auth using the Service Role Key
+      const { createClient } = await import("npm:@supabase/supabase-js");
+      const supabaseAdmin = createClient(
+        Deno.env.get('SUPABASE_URL') ?? '',
+        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      );
+
+      // We have to find the user by email first to get their ID
+      const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers();
+      if (userError) throw new Error('Error listing users: ' + userError.message);
+      
+      const user = users.users.find(u => u.email === email);
+      if (!user) throw new Error('User not found.');
+
+      const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+        password: tempPassword
+      });
+
+      if (updateError) throw new Error('Failed to reset password: ' + updateError.message);
+
+      const passwordToEmail = tempPassword;
+
+      mailOptions = {
+        from: Deno.env.get('SMTP_FROM') || '"IAM Portal" <no-reply@example.com>',
+        to: email,
+        subject: 'LRT2 System - Temporary Password',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+            <h2 style="color: #4B0082;">Password Reset Request</h2>
+            <p>Hello,</p>
+            <p>A request was made to reset the password for your LRT2 System account associated with this email (${email}).</p>
+            
+            <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
+              <h3 style="margin-top: 0; color: #1f2937;">Your Temporary Password</h3>
+              <p style="margin: 5px 0; font-family: monospace; font-size: 1.2em; font-weight: bold; letter-spacing: 2px;">${passwordToEmail}</p>
+            </div>
+
+            <p><em>Please log in immediately and change this temporary password.</em></p>
+            <p style="margin-top: 30px;">Best regards,<br><strong>LRT2 System Administrator</strong></p>
+          </div>
+        `,
+      };
+    } else {
+      throw new Error(`Unsupported email type: ${type}`);
+    }
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log('Message sent: %s', info.messageId);
+
+    return new Response(JSON.stringify({ success: true, messageId: info.messageId }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  } catch (error: any) {
+    console.error('Error sending email:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 400,
+    });
+  }
+});

@@ -23,7 +23,7 @@ import {
 import { useNavigate } from "react-router";
 import { toast, Toaster } from "sonner";
 import { supabase } from "../../../backend/supabase";
-import lrtLogo from "../../imports/image-removebg-preview_(1).png";
+import lrtLogo from "../../imports/iam-portal-logo.png";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type Tab = "active-directory" | "provision" | "audit-logs" | "scraper-feed" | "calendar-monitor";
@@ -542,7 +542,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
 }
 
 // ─── Provision New Account Tab ────────────────────────────────────────────────
-function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUser: (u: DirectoryUser) => void, readonly onSuccess: () => void, readonly usersLength: number }) {
+function ProvisionTab({ onAddUser, onSuccess, users }: { readonly onAddUser: (u: DirectoryUser) => void, readonly onSuccess: () => void, readonly users: DirectoryUser[] }) {
   const [form, setForm] = useState<{
     first_name: string;
     last_name: string;
@@ -584,8 +584,17 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
   }
   const autoUsername = React.useMemo(() => {
     if (!rolePrefix) return "";
-    return `${rolePrefix}${String(usersLength + 10).padStart(4, '0')}`;
-  }, [rolePrefix, usersLength]);
+    let maxNum = 9;
+    users.forEach(u => {
+      if (u.username.startsWith(rolePrefix)) {
+        const num = parseInt(u.username.replace(rolePrefix, ''), 10);
+        if (!isNaN(num) && num > maxNum) {
+          maxNum = num;
+        }
+      }
+    });
+    return `${rolePrefix}${String(maxNum + 1).padStart(4, '0')}`;
+  }, [rolePrefix, users]);
 
   const autoKey = React.useMemo(() => {
     if (!rolePrefix) return "";
@@ -614,21 +623,10 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    // 1. Validate Email Domain
-    try {
-      const validateRes = await fetch('/api/validate-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: form.email })
-      });
-      const validateData = await validateRes.json();
-      
-      if (!validateData.valid) {
-        toast.error(`Cannot provision account: ${validateData.message}`);
-        return;
-      }
-    } catch (err) {
-      toast.error('Failed to validate email address. Please try again.');
+    // 1. Validate Email Domain (Frontend Regex)
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(form.email)) {
+      toast.error('Cannot provision account: Invalid email format.');
       return;
     }
 
@@ -684,20 +682,20 @@ function ProvisionTab({ onAddUser, onSuccess, usersLength }: { readonly onAddUse
 
     // Send credentials via email
     try {
-      const emailRes = await fetch('/api/send-credentials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { data: emailData, error: emailError } = await supabase.functions.invoke('send-email', {
+        body: {
+          type: 'send-credentials',
           email: form.email,
           password: autoPassword,
           firstName: form.first_name,
           lastName: form.last_name,
           role: form.role,
           username: autoUsername,
-        })
+        }
       });
 
-      if (!emailRes.ok) {
+      if (emailError || !emailData?.success) {
+        console.error("Email Error:", emailError || emailData);
         toast.warning('Account created, but failed to send credentials email.');
       } else {
         toast.success('Account provisioned & credentials sent via email!');
@@ -1719,7 +1717,7 @@ export function IAMPortal() {
             {loading ? <div className="p-8 text-center text-gray-500">Loading data...</div> : (
               <>
                 {activeTab === "active-directory" && <ActiveDirectoryTab users={users} setUsers={setUsers} />}
-                {activeTab === "provision"        && <ProvisionTab onAddUser={handleAddUser} onSuccess={handleProvisionSuccess} usersLength={users.length} />}
+                {activeTab === "provision"        && <ProvisionTab onAddUser={handleAddUser} onSuccess={handleProvisionSuccess} users={users} />}
                 {activeTab === "audit-logs"       && <AuditLogsTab logs={auditLogs} onRefresh={handleRefreshAuditLogs} />}
                 {activeTab === "scraper-feed"     && <ScraperFeedTab events={scraperEvents} onSync={handleSyncScraper} onRefresh={handleRefreshScraperEvents} />}
                 {activeTab === "calendar-monitor" && <CalendarMonitorTab tables={calendarTables} onRefresh={handleRefreshCalendarTables} />}

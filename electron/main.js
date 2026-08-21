@@ -9,6 +9,11 @@ const __dirname = path.dirname(__filename);
 
 let server = null;
 
+app.name = 'Identity Access and Management Portal';
+const userDataPath = path.join(app.getPath('appData'), 'iam-portal');
+app.setPath('userData', userDataPath);
+app.setAppUserModelId('com.group11.iam');
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -64,6 +69,7 @@ function startStaticServer(outDir) {
 async function createWindow() {
   const mainWindow = new BrowserWindow({
     title: 'Identity Access and Management Portal',
+    icon: path.join(__dirname, '../src/frontend/imports/iam-portal-logo.png'),
     width: 1280,
     height: 800,
     webPreferences: {

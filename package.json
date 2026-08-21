@@ -1,5 +1,5 @@
 {
-  "name": "@figma/my-make-file",
+  "name": "iam-portal",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -10,7 +10,7 @@
     "dev": "concurrently -k \"npm run dev:next\" \"npm run dev:electron\"",
     "build:next": "next build",
     "build:electron": "electron-builder",
-    "build": "pnpm run build:next && pnpm run build:electron",
+    "build": "npm run build:next && npm run build:electron",
     "start": "next start"
   },
   "build": {
@@ -28,7 +28,8 @@
       "!node_modules/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "src/frontend/imports/iam-portal-logo.png"
     }
   },
   "dependencies": {
