@@ -26,7 +26,14 @@ import {
   FileText,
   Clock,
   Sparkles,
-  Loader2
+  Loader2,
+  Copy,
+  Download,
+  Table,
+  Code2,
+  Info,
+  X,
+  ExternalLink
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast, Toaster } from "sonner";
@@ -1805,17 +1812,576 @@ interface IngestionHistoryItem {
   targetSchema: string;
   targetTable: string;
   backupTable?: string;
-  rowsCount: number;
+  rowsCount?: number;
   status: "success" | "error" | "processing";
   timestamp: string;
   details?: string;
+}
+
+interface ColumnSpecification {
+  name: string;
+  type: string;
+  required: boolean;
+  formatExample: string;
+  description: string;
+  notes?: string;
+}
+
+interface IngestionTemplateDetail {
+  category: IngestionCategory;
+  title: string;
+  subtitle: string;
+  targetSchema: string;
+  filePattern: string;
+  filePatternExample: string;
+  fileTypes: string;
+  description: string;
+  columns: ColumnSpecification[];
+  previewHeaders: string[];
+  previewRows: Record<string, string>[];
+  rawCsv: string;
+}
+
+const INGESTION_TEMPLATES: Record<IngestionCategory, IngestionTemplateDetail> = {
+  "academic-calendar": {
+    category: "academic-calendar",
+    title: "Academic Calendar Template Guide",
+    subtitle: "Format specification for LRT-2 corridor university schedules",
+    targetSchema: "external",
+    filePattern: "<ABBR>_Academic_Calendar.csv",
+    filePatternExample: "UST_Academic_Calendar.csv, UP_Academic_Calendar.csv, PUP_Academic_Calendar.csv, FEU_Academic_Calendar.csv, ADMU_Academic_Calendar.csv, UE_Academic_Calendar.csv, TIP_Academic_Calendar.csv",
+    fileTypes: "CSV (.csv)",
+    description: "Ingests university schedules into schema 'external'. Event dates and categories dynamically update station surge multipliers.",
+    columns: [
+      {
+        name: "id",
+        type: "TEXT",
+        required: true,
+        formatExample: "external_acad_cal_0001",
+        description: "Unique event identifier (Primary Key for duplicate prevention).",
+        notes: "Format: external_acad_cal_XXXX or <ABBR>-YYYY-XXXX"
+      },
+      {
+        name: "station",
+        type: "TEXT",
+        required: true,
+        formatExample: "Legarda",
+        description: "Nearest LRT-2 station to the university campus.",
+        notes: "Allowed: Recto, Legarda, Pureza, V. Mapa, J. Ruiz, Gilmore, Betty Go-Belmonte, Araneta Center-Cubao, Anonas, Katipunan, Santolan, Marikina-Pasig, Antipolo"
+      },
+      {
+        name: "source_name",
+        type: "TEXT",
+        required: true,
+        formatExample: "ThomasinoWeb",
+        description: "Official university student publication or registrar source.",
+        notes: "e.g., ThomasinoWeb, The Catalyst, The GUIDON, FEU Advocate, UE Dawn, TIP Voice"
+      },
+      {
+        name: "source_url",
+        type: "TEXT",
+        required: true,
+        formatExample: "https://facebook.com/TomasinoWeb/posts/sample01",
+        description: "Official web link or social announcement post.",
+        notes: "Must include protocol <https://>"
+      },
+      {
+        name: "scraped_at",
+        type: "TIMESTAMPTZ",
+        required: true,
+        formatExample: "2026-08-04 08:12:16+00",
+        description: "Timestamp when record was gathered.",
+        notes: "Format: <YYYY-MM-DD HH:MM:SS+00>"
+      },
+      {
+        name: "post_date",
+        type: "TIMESTAMPTZ",
+        required: true,
+        formatExample: "2026-07-29 08:12:16+00",
+        description: "Timestamp when announcement was published.",
+        notes: "Format: <YYYY-MM-DD HH:MM:SS+00>"
+      },
+      {
+        name: "event_date",
+        type: "TEXT",
+        required: true,
+        formatExample: "2026-08-03",
+        description: "Scheduled calendar date or date range.",
+        notes: "Format: <YYYY-MM-DD> or <YYYY-MM-DD to YYYY-MM-DD>"
+      },
+      {
+        name: "event_name",
+        type: "TEXT",
+        required: true,
+        formatExample: "UST Cloud Campus Orientation",
+        description: "Descriptive title of the academic activity.",
+        notes: "e.g., Freshman Orientation, Midterm Exams, University Week, Graduation"
+      },
+      {
+        name: "category",
+        type: "TEXT",
+        required: true,
+        formatExample: "academic_calendar",
+        description: "Category classification tag.",
+        notes: "Allowed: academic_calendar, university_event, holiday"
+      }
+    ],
+    previewHeaders: [
+      "id",
+      "station",
+      "source_name",
+      "source_url",
+      "scraped_at",
+      "post_date",
+      "event_date",
+      "event_name",
+      "category"
+    ],
+    previewRows: [
+      {
+        id: "external_acad_cal_0001",
+        station: "Legarda",
+        source_name: "ThomasinoWeb",
+        source_url: "https://facebook.com/TomasinoWeb/posts/sample01",
+        scraped_at: "2026-08-04 08:12:16+00",
+        post_date: "2026-07-29 08:12:16+00",
+        event_date: "2026-08-03",
+        event_name: "UST Cloud Campus Orientation",
+        category: "academic_calendar"
+      },
+      {
+        id: "external_acad_cal_0002",
+        station: "Pureza",
+        source_name: "The Catalyst",
+        source_url: "https://facebook.com/TheCatalyst/posts/sample02",
+        scraped_at: "2026-08-05 09:30:00+00",
+        post_date: "2026-08-01 10:00:00+00",
+        event_date: "2026-08-10",
+        event_name: "PUP First Semester Enrollment",
+        category: "academic_calendar"
+      },
+      {
+        id: "external_acad_cal_0003",
+        station: "Katipunan",
+        source_name: "The GUIDON",
+        source_url: "https://facebook.com/TheGUIDON/posts/sample03",
+        scraped_at: "2026-08-06 11:00:00+00",
+        post_date: "2026-08-02 14:15:00+00",
+        event_date: "2026-08-18",
+        event_name: "ADMU Midterm Assessment Week",
+        category: "academic_calendar"
+      }
+    ],
+    rawCsv: `id,station,source_name,source_url,scraped_at,post_date,event_date,event_name,category
+external_acad_cal_0001,Legarda,ThomasinoWeb,https://facebook.com/TomasinoWeb/posts/sample01,2026-08-04 08:12:16+00,2026-07-29 08:12:16+00,2026-08-03,UST Cloud Campus Orientation,academic_calendar
+external_acad_cal_0002,Pureza,The Catalyst,https://facebook.com/TheCatalyst/posts/sample02,2026-08-05 09:30:00+00,2026-08-01 10:00:00+00,2026-08-10,PUP First Semester Enrollment,academic_calendar
+external_acad_cal_0003,Katipunan,The GUIDON,https://facebook.com/TheGUIDON/posts/sample03,2026-08-06 11:00:00+00,2026-08-02 14:15:00+00,2026-08-18,ADMU Midterm Assessment Week,academic_calendar`
+  },
+  "afcs-ridership": {
+    category: "afcs-ridership",
+    title: "AFCS Monthly Turnstile Ridership Guide",
+    subtitle: "Internal ETL monthly workbook format processed via Python Extractor",
+    targetSchema: "AFCS",
+    filePattern: "[1-12]. AFCS-[Month][YYYY].xlsx",
+    filePatternExample: "1. AFCS-Jan2026.xlsx, 2. AFCS-Feb2026.xlsx ... 12. AFCS-Dec2026.xlsx",
+    fileTypes: "Excel (.xlsx) / CSV",
+    description: "Raw monthly turnstile workbooks are cleaned and structured by the Internal AFCS Extractor ('ingest_raw_internal.py') and loaded directly into 'AFCS.ridership_<YYYY>'.",
+    columns: [
+      {
+        name: "id",
+        type: "TEXT",
+        required: true,
+        formatExample: "YR26-0101-05",
+        description: "Composite slot identifier (format: YR<YY>-<MMDD>-<HH>).",
+        notes: "Example: YR26-0101-05 represents Jan 01, 2026 at 05:00 operating period"
+      },
+      {
+        name: "date",
+        type: "DATE",
+        required: true,
+        formatExample: "2026-01-01",
+        description: "Operating calendar date.",
+        notes: "Format: <YYYY-MM-DD>"
+      },
+      {
+        name: "time_period",
+        type: "TEXT",
+        required: true,
+        formatExample: "05:00",
+        description: "24-hour hour window string (05:00 to 21:00) or peak label.",
+        notes: "Format: <HH:00>"
+      },
+      {
+        name: "recto_entry / recto_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "133 / 110",
+        description: "Recto Station turnstile counts.",
+        notes: "Non-negative integer (>= 0)"
+      },
+      {
+        name: "legarda_entry / legarda_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "14 / 9",
+        description: "Legarda Station turnstile counts.",
+        notes: "Non-negative integer (>= 0)"
+      },
+      {
+        name: "pureza_entry / pureza_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "25 / 17",
+        description: "Pureza Station turnstile counts.",
+        notes: "Non-negative integer (>= 0)"
+      },
+      {
+        name: "araneta_center_cubao_entry / araneta_center_cubao_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "64 / 96",
+        description: "Araneta Center-Cubao Station turnstile counts.",
+        notes: "Non-negative integer (>= 0)"
+      },
+      {
+        name: "katipunan_entry / katipunan_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "38 / 19",
+        description: "Katipunan Station turnstile counts.",
+        notes: "Non-negative integer (>= 0)"
+      },
+      {
+        name: "antipolo_entry / antipolo_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "103 / 34",
+        description: "Antipolo Station turnstile counts.",
+        notes: "Non-negative integer (>= 0)"
+      },
+      {
+        name: "total_entry / total_exit",
+        type: "INTEGER",
+        required: true,
+        formatExample: "549 / 397",
+        description: "Sum of all station entries and exits across the entire LRT-2 line.",
+        notes: "Calculated sum of all station columns"
+      }
+    ],
+    previewHeaders: [
+      "id",
+      "date",
+      "time_period",
+      "recto_entry",
+      "recto_exit",
+      "legarda_entry",
+      "legarda_exit",
+      "pureza_entry",
+      "pureza_exit",
+      "araneta_center_cubao_entry",
+      "araneta_center_cubao_exit",
+      "katipunan_entry",
+      "katipunan_exit",
+      "antipolo_entry",
+      "antipolo_exit",
+      "total_entry",
+      "total_exit"
+    ],
+    previewRows: [
+      {
+        id: "YR26-0101-05",
+        date: "2026-01-01",
+        time_period: "05:00",
+        recto_entry: "133",
+        recto_exit: "110",
+        legarda_entry: "14",
+        legarda_exit: "9",
+        pureza_entry: "25",
+        pureza_exit: "17",
+        araneta_center_cubao_entry: "64",
+        araneta_center_cubao_exit: "96",
+        katipunan_entry: "38",
+        katipunan_exit: "19",
+        antipolo_entry: "103",
+        antipolo_exit: "34",
+        total_entry: "549",
+        total_exit: "397"
+      },
+      {
+        id: "YR26-0101-06",
+        date: "2026-01-01",
+        time_period: "06:00",
+        recto_entry: "318",
+        recto_exit: "262",
+        legarda_entry: "31",
+        legarda_exit: "22",
+        pureza_entry: "59",
+        pureza_exit: "40",
+        araneta_center_cubao_entry: "153",
+        araneta_center_cubao_exit: "230",
+        katipunan_entry: "91",
+        katipunan_exit: "44",
+        antipolo_entry: "247",
+        antipolo_exit: "81",
+        total_entry: "1311",
+        total_exit: "948"
+      },
+      {
+        id: "YR26-0101-07",
+        date: "2026-01-01",
+        time_period: "07:00",
+        recto_entry: "580",
+        recto_exit: "490",
+        legarda_entry: "75",
+        legarda_exit: "48",
+        pureza_entry: "120",
+        pureza_exit: "95",
+        araneta_center_cubao_entry: "310",
+        araneta_center_cubao_exit: "420",
+        katipunan_entry: "185",
+        katipunan_exit: "92",
+        antipolo_entry: "480",
+        antipolo_exit: "165",
+        total_entry: "2604",
+        total_exit: "1871"
+      }
+    ],
+    rawCsv: `id,date,time_period,recto_entry,recto_exit,legarda_entry,legarda_exit,pureza_entry,pureza_exit,araneta_center_cubao_entry,araneta_center_cubao_exit,katipunan_entry,katipunan_exit,antipolo_entry,antipolo_exit,total_entry,total_exit
+YR26-0101-05,2026-01-01,05:00,133,110,14,9,25,17,64,96,38,19,103,34,549,397
+YR26-0101-06,2026-01-01,06:00,318,262,31,22,59,40,153,230,91,44,247,81,1311,948
+YR26-0101-07,2026-01-01,07:00,580,490,75,48,120,95,310,420,185,92,480,165,2604,1871`
+  }
+};
+
+function IngestionTemplateModal({
+  category,
+  onClose
+}: {
+  category: IngestionCategory;
+  onClose: () => void;
+}) {
+  const [activeTab, setActiveTab] = useState<"specs" | "preview" | "raw">("specs");
+  const [hasCopied, setHasCopied] = useState(false);
+  const template = INGESTION_TEMPLATES[category];
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(template.rawCsv);
+    setHasCopied(true);
+    toast.success("Sample Template Copied to Clipboard");
+    setTimeout(() => setHasCopied(false), 2000);
+  };
+
+  const handleDownload = () => {
+    const blob = new Blob([template.rawCsv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    const filename = category === "academic-calendar" ? "UST_Academic_Calendar_Template.csv" : "1. AFCS-Jan2026_Template.csv";
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Downloaded ${filename}`);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
+      style={{ background: "rgba(17, 24, 39, 0.6)", backdropFilter: "blur(2px)" }}
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden border border-gray-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Simple Clean Header */}
+        <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-white">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-gray-100 text-[#4B0082] flex items-center justify-center font-bold">
+              {category === "academic-calendar" ? <ClipboardList size={17} /> : <Database size={17} />}
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">{template.title}</h3>
+              <p className="text-xs text-gray-500">{template.subtitle}</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+            title="Close"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Minimalist Info Bar */}
+        <div className="px-5 py-2.5 bg-gray-50 border-b border-gray-200 text-xs text-gray-600 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-gray-500">Target Schema: </span>
+            <strong className="text-gray-800">{template.targetSchema}</strong>
+          </div>
+          <div>
+            <span className="text-gray-500">File Pattern: </span>
+            <code className="font-mono text-gray-800 bg-white px-1.5 py-0.5 rounded border border-gray-200 text-[0.72rem]">
+              {template.filePattern}
+            </code>
+          </div>
+          <div>
+            <span className="text-gray-500">Accepted Formats: </span>
+            <strong className="text-gray-800">{template.fileTypes}</strong>
+          </div>
+        </div>
+
+        {/* Clean Tabs */}
+        <div className="px-5 pt-2 border-b border-gray-200 bg-white flex items-center gap-1">
+          <button
+            onClick={() => setActiveTab("specs")}
+            className={`pb-2 px-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === "specs"
+                ? "border-[#4B0082] text-[#4B0082]"
+                : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            Column Specifications ({template.columns.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("preview")}
+            className={`pb-2 px-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === "preview"
+                ? "border-[#4B0082] text-[#4B0082]"
+                : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            Visual Table Preview (3 Rows)
+          </button>
+          <button
+            onClick={() => setActiveTab("raw")}
+            className={`pb-2 px-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === "raw"
+                ? "border-[#4B0082] text-[#4B0082]"
+                : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            Raw Sample Text
+          </button>
+        </div>
+
+        {/* Modal Scroll Content */}
+        <div className="p-5 overflow-y-auto max-h-[50vh] bg-white flex flex-col gap-3">
+          {/* TAB 1: Column Specifications */}
+          {activeTab === "specs" && (
+            <div className="border border-gray-200 rounded-lg overflow-hidden">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold">
+                    <th className="py-2 px-3">Column Name</th>
+                    <th className="py-2 px-2.5">Type</th>
+                    <th className="py-2 px-3">Format / Example</th>
+                    <th className="py-2 px-3">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {template.columns.map((col, idx) => (
+                    <tr key={idx} className="hover:bg-gray-50/70">
+                      <td className="py-2 px-3 font-mono font-medium text-gray-900">
+                        {col.name}
+                        {col.required && <span className="text-red-500 ml-1 font-bold">*</span>}
+                      </td>
+                      <td className="py-2 px-2.5">
+                        <span className="text-[0.68rem] font-mono px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
+                          {col.type}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[0.72rem] text-gray-700">
+                        {col.formatExample}
+                      </td>
+                      <td className="py-2 px-3 text-gray-600 text-[0.75rem]">
+                        {col.description}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* TAB 2: Visual Table Preview (3 Rows) */}
+          {activeTab === "preview" && (
+            <div className="border border-gray-200 rounded-lg overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse whitespace-nowrap">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold font-mono text-[0.7rem]">
+                    {template.previewHeaders.map((hdr) => (
+                      <th key={hdr} className="py-2 px-2.5 border-r border-gray-100 last:border-r-0">
+                        {hdr}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 font-mono text-[0.72rem] text-gray-700">
+                  {template.previewRows.slice(0, 3).map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-gray-50/70">
+                      {template.previewHeaders.map((hdr) => (
+                        <td key={hdr} className="py-1.5 px-2.5 border-r border-gray-100 last:border-r-0">
+                          {row[hdr] ?? "-"}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* TAB 3: Raw Sample */}
+          {activeTab === "raw" && (
+            <div className="border border-gray-200 rounded-lg bg-gray-900 text-gray-100 p-3.5 font-mono text-xs overflow-x-auto">
+              <pre className="text-[0.72rem] leading-relaxed select-all">
+                {template.rawCsv}
+              </pre>
+            </div>
+          )}
+        </div>
+
+        {/* Modal Footer Actions */}
+        <div className="px-5 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+          <span className="text-[0.72rem] text-gray-500">
+            {category === "afcs-ridership" ? "Processed via internal Python Extractor" : "Schema verified for PostgreSQL"}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 transition-colors cursor-pointer"
+            >
+              {hasCopied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+              <span>{hasCopied ? "Copied" : "Copy Sample"}</span>
+            </button>
+            <button
+              onClick={handleDownload}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#4B0082] hover:bg-[#3B0066] transition-colors cursor-pointer"
+            >
+              <Download size={13} />
+              <span>Download Template</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function parseCSV(text: string): { headers: string[]; rows: Record<string, string>[] } {
   const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0);
   if (lines.length === 0) return { headers: [], rows: [] };
   
-  // Basic CSV line parser respecting quotes
   const parseLine = (line: string): string[] => {
     const values: string[] = [];
     let current = "";
@@ -1856,11 +2422,159 @@ function parseCSV(text: string): { headers: string[]; rows: Record<string, strin
   return { headers, rows };
 }
 
+interface QueuedFile {
+  id: string;
+  file: File;
+  name: string;
+  size: number;
+  valid: boolean;
+  error?: string;
+  monthName?: string;
+  year?: string;
+  targetTable?: string;
+  backupTable?: string;
+  status: "pending" | "processing" | "success" | "error";
+  progress?: number;
+  message?: string;
+}
+
+const MONTH_ORDER_MAP: Record<string, number> = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+};
+
+const MONTH_NAMES_MAP: Record<string, string> = {
+  jan: "January", january: "January",
+  feb: "February", february: "February",
+  mar: "March", march: "March",
+  apr: "April", april: "April",
+  may: "May",
+  jun: "June", june: "June",
+  jul: "July", july: "July",
+  aug: "August", august: "August",
+  sep: "September", sept: "September", september: "September",
+  oct: "October", october: "October",
+  nov: "November", november: "November",
+  dec: "December", december: "December",
+};
+
+function validateQueuedFile(file: File, cat: IngestionCategory): QueuedFile {
+  const lowerName = file.name.toLowerCase();
+  const id = `${file.name}-${file.size}-${file.lastModified}`;
+
+  if (cat === "academic-calendar") {
+    if (!lowerName.endsWith(".csv")) {
+      return {
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        valid: false,
+        error: "Must be a CSV (.csv) file.",
+        status: "pending",
+      };
+    }
+    const baseName = file.name.slice(0, -4);
+    const academicRegex = /^([A-Z0-9]{2,10})_Academic_Calendar$/;
+    if (!academicRegex.test(baseName)) {
+      return {
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        valid: false,
+        error: "Format must be: UNIVERSITY_Academic_Calendar.csv (e.g. UST_Academic_Calendar.csv).",
+        status: "pending",
+      };
+    }
+    return {
+      id,
+      file,
+      name: file.name,
+      size: file.size,
+      valid: true,
+      targetTable: baseName,
+      status: "pending",
+    };
+  } else {
+    // AFCS Monthly Turnstile Ridership (supports .xlsx, .xls, .csv)
+    if (!lowerName.endsWith(".xlsx") && !lowerName.endsWith(".xls") && !lowerName.endsWith(".csv")) {
+      return {
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        valid: false,
+        error: "Must be an Excel (.xlsx, .xls) or CSV (.csv) file.",
+        status: "pending",
+      };
+    }
+
+    const afcsRegex = /afcs[-_ ]*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[^0-9]*(20\d{2})/i;
+    const match = file.name.match(afcsRegex);
+    if (!match) {
+      return {
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        valid: false,
+        error: "Format must follow: [1-12]. AFCS-[Month][YYYY].xlsx (e.g. 1. AFCS-Jan2026.xlsx).",
+        status: "pending",
+      };
+    }
+
+    const rawMonth = match[1].toLowerCase();
+    const year = match[2];
+    const monthName = MONTH_NAMES_MAP[rawMonth] || rawMonth.toUpperCase();
+    const targetTable = `ridership_${year}`;
+    const backupTable = `ridership_${year}_backup`;
+
+    return {
+      id,
+      file,
+      name: file.name,
+      size: file.size,
+      valid: true,
+      monthName: `${monthName} ${year}`,
+      year,
+      targetTable,
+      backupTable,
+      status: "pending",
+    };
+  }
+}
+
 function DataIngestionTab() {
   const [category, setCategory] = useState<IngestionCategory>("academic-calendar");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [fileNameError, setFileNameError] = useState<string | null>(null);
-  const [parsedData, setParsedData] = useState<{ headers: string[]; rows: Record<string, string>[] } | null>(null);
+  const [templateModalCategory, setTemplateModalCategory] = useState<IngestionCategory | null>(null);
+  const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
+  const [coverageYear, setCoverageYear] = useState<number>(2026);
+  const [coverageData, setCoverageData] = useState<{
+    tableExists: boolean;
+    ingestedMonths: number[];
+    monthCounts: Record<number, number>;
+    totalRecords: number;
+    coveragePercentage: number;
+    loading: boolean;
+  }>({
+    tableExists: false,
+    ingestedMonths: [],
+    monthCounts: {},
+    totalRecords: 0,
+    coveragePercentage: 0,
+    loading: false,
+  });
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState("");
@@ -1875,6 +2589,35 @@ function DataIngestionTab() {
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const fetchCoverage = useCallback(async (year: number) => {
+    setCoverageData(prev => ({ ...prev, loading: true }));
+    try {
+      const res = await fetch(`/api/afcs-coverage?year=${year}`);
+      const json = await res.json();
+      if (json.success) {
+        setCoverageData({
+          tableExists: json.tableExists,
+          ingestedMonths: json.ingestedMonths || [],
+          monthCounts: json.monthCounts || {},
+          totalRecords: json.totalRecords || 0,
+          coveragePercentage: json.coveragePercentage || 0,
+          loading: false,
+        });
+      } else {
+        setCoverageData(prev => ({ ...prev, loading: false }));
+      }
+    } catch (err) {
+      console.warn("Failed to fetch AFCS coverage:", err);
+      setCoverageData(prev => ({ ...prev, loading: false }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (category === "afcs-ridership") {
+      fetchCoverage(coverageYear);
+    }
+  }, [category, coverageYear, fetchCoverage]);
+
   const saveHistory = (items: IngestionHistoryItem[]) => {
     setHistory(items);
     if (typeof window !== "undefined") {
@@ -1882,283 +2625,290 @@ function DataIngestionTab() {
     }
   };
 
-  // Validate filename against requirements
-  const validateFileName = (name: string, selectedCat: IngestionCategory): { valid: boolean; error?: string; targetTable?: string; backupTable?: string } => {
-    if (!name.toLowerCase().endsWith(".csv")) {
-      return { valid: false, error: "Only CSV (.csv) files are supported. Excel (.xlsx) or other extensions are rejected." };
+  const handleFilesAdded = (filesList: FileList | File[]) => {
+    const incoming = Array.from(filesList);
+    if (incoming.length === 0) return;
+
+    const validated = incoming.map(f => validateQueuedFile(f, category));
+
+    setQueuedFiles(prev => {
+      // Merge unique by filename
+      const merged = [...prev];
+      for (const item of validated) {
+        const existingIdx = merged.findIndex(x => x.name === item.name);
+        if (existingIdx >= 0) {
+          merged[existingIdx] = item;
+        } else {
+          merged.push(item);
+        }
+      }
+
+      // If AFCS, sort chronologically by month
+      if (category === "afcs-ridership") {
+        merged.sort((a, b) => {
+          const matchA = a.name.match(/afcs[-_ ]*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[^0-9]*(20\d{2})/i);
+          const matchB = b.name.match(/afcs[-_ ]*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[^0-9]*(20\d{2})/i);
+          const yearA = matchA ? parseInt(matchA[2], 10) : 0;
+          const yearB = matchB ? parseInt(matchB[2], 10) : 0;
+          if (yearA !== yearB) return yearA - yearB;
+          const monthA = matchA ? (MONTH_ORDER_MAP[matchA[1].toLowerCase()] || 0) : 0;
+          const monthB = matchB ? (MONTH_ORDER_MAP[matchB[1].toLowerCase()] || 0) : 0;
+          return monthA - monthB;
+        });
+      }
+
+      return merged;
+    });
+
+    const validCount = validated.filter(x => x.valid).length;
+    const invalidCount = validated.length - validCount;
+
+    const firstValidWithYear = validated.find(x => x.valid && x.year);
+    if (firstValidWithYear && firstValidWithYear.year) {
+      setCoverageYear(parseInt(firstValidWithYear.year, 10));
     }
 
-    const baseName = name.slice(0, -4); // strip .csv
-
-    if (selectedCat === "academic-calendar") {
-      // Format: <UNIVERSITY_ABBREVIATION>_Academic_Calendar (e.g. UST_Academic_Calendar, SMC_Academic_Calendar, UP_Academic_Calendar)
-      const academicRegex = /^([A-Z0-9]{2,10})_Academic_Calendar$/;
-      const match = baseName.match(academicRegex);
-      if (!match) {
-        return {
-          valid: false,
-          error: "Invalid filename format! Academic Calendar file must follow: UNIVERSITYABBREVIATION_Academic_Calendar.csv (e.g. UST_Academic_Calendar.csv, UP_Academic_Calendar.csv, SMC_Academic_Calendar.csv, FEU_Academic_Calendar.csv)."
-        };
-      }
-      return { valid: true, targetTable: baseName };
+    if (validCount > 0 && invalidCount === 0) {
+      toast.success(`Added ${validCount} valid file(s) to ingestion queue`);
+    } else if (validCount > 0 && invalidCount > 0) {
+      toast.warning(`Added ${validCount} valid file(s), ${invalidCount} file(s) had invalid naming format.`);
     } else {
-      // Format: ridership_<YEAR> (e.g. ridership_2021, ridership_2026, up to 2050+)
-      const afcsRegex = /^ridership_(\d{4})$/i;
-      const match = baseName.match(afcsRegex);
-      if (!match) {
-        return {
-          valid: false,
-          error: "Invalid filename format! AFCS Ridership file must follow: ridership_YYYY.csv (e.g. ridership_2021.csv, ridership_2026.csv, ridership_2030.csv)."
-        };
-      }
-      const lowerName = baseName.toLowerCase();
-      return { valid: true, targetTable: lowerName, backupTable: `${lowerName}_backup` };
+      toast.error(`Invalid file format: None of the ${invalidCount} selected files matched the required pattern.`);
     }
   };
 
-  const handleFileChange = (file: File | null) => {
-    if (!file) {
-      setSelectedFile(null);
-      setFileNameError(null);
-      setParsedData(null);
-      return;
-    }
+  const handleRemoveQueuedFile = (id: string) => {
+    setQueuedFiles(prev => prev.filter(f => f.id !== id));
+  };
 
-    const validation = validateFileName(file.name, category);
-    if (!validation.valid) {
-      setSelectedFile(null);
-      setFileNameError(validation.error || "Invalid file format");
-      setParsedData(null);
-      toast.error("File Validation Failed", { description: validation.error });
-      return;
-    }
-
-    setFileNameError(null);
-    setSelectedFile(file);
-
-    // Read and parse preview
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const text = e.target?.result as string;
-      if (text) {
-        const parsed = parseCSV(text);
-        if (parsed.headers.length === 0 || parsed.rows.length === 0) {
-          setFileNameError("The CSV file is empty or has no readable rows.");
-          setParsedData(null);
-          toast.error("Empty CSV file");
-        } else {
-          setParsedData(parsed);
-          toast.success(`Loaded ${parsed.rows.length} rows from ${file.name}`);
-        }
-      }
-    };
-    reader.onerror = () => {
-      setFileNameError("Failed to read the file.");
-      toast.error("File Read Error");
-    };
-    reader.readAsText(file);
+  const handleClearQueue = () => {
+    setQueuedFiles([]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleCategorySwitch = (newCat: IngestionCategory) => {
     setCategory(newCat);
-    setSelectedFile(null);
-    setFileNameError(null);
-    setParsedData(null);
+    setQueuedFiles([]);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleIngest = async () => {
-    if (!selectedFile || !parsedData || parsedData.rows.length === 0) {
-      toast.error("No valid CSV file selected for ingestion");
-      return;
-    }
-
-    const validation = validateFileName(selectedFile.name, category);
-    if (!validation.valid || !validation.targetTable) {
-      toast.error("Filename validation failed", { description: validation.error });
+  const handleIngestQueue = async () => {
+    const validFiles = queuedFiles.filter(f => f.valid);
+    if (validFiles.length === 0) {
+      toast.error("No valid files in queue to ingest");
       return;
     }
 
     setIsProcessing(true);
     setProgress(5);
-    setStatusMessage(`Validating schema and structure for ${selectedFile.name}...`);
+    setStatusMessage(`Preparing batch ingestion for ${validFiles.length} file(s)...`);
 
-    const targetSchema = category === "academic-calendar" ? "external" : "AFCS";
-    const targetTable = validation.targetTable;
-    const backupTable = validation.backupTable;
-    const totalRows = parsedData.rows.length;
-
-    const historyEntry: IngestionHistoryItem = {
-      id: crypto.randomUUID(),
-      filename: selectedFile.name,
-      category: category === "academic-calendar" ? "Academic Calendar" : "AFCS Ridership",
-      targetSchema,
-      targetTable,
-      backupTable,
-      rowsCount: totalRows,
-      status: "processing",
-      timestamp: new Date().toISOString(),
-    };
-
-    saveHistory([historyEntry, ...history.filter(h => h.id !== historyEntry.id)]);
+    // Set status of valid files to processing
+    setQueuedFiles(prev =>
+      prev.map(f => (f.valid ? { ...f, status: "processing", progress: 10 } : f))
+    );
 
     try {
-      // Step 1: Batch rows preparation
-      setProgress(25);
-      setStatusMessage(`Formatting and structuring ${totalRows} records...`);
-      await new Promise(r => setTimeout(r, 400));
-
-      const batchSize = 100;
-      const batches: Record<string, any>[][] = [];
-      for (let i = 0; i < totalRows; i += batchSize) {
-        batches.push(parsedData.rows.slice(i, i + batchSize));
-      }
-
-      // Step 2: Insert into Target Schema
-      let insertedCount = 0;
-
-      if (category === "academic-calendar") {
-        // Academic Calendar -> Upsert on Primary Key 'id'
-        for (let i = 0; i < batches.length; i++) {
-          const batch = batches[i];
-          setStatusMessage(`Ingesting into ${targetSchema}.${targetTable} (Batch ${i + 1} of ${batches.length})...`);
-          
-          const { error: insertError } = await supabase
-            .schema(targetSchema)
-            .from(targetTable)
-            .upsert(batch, { onConflict: 'id', ignoreDuplicates: false });
-
-          if (insertError) {
-            throw new Error(`Failed writing to ${targetSchema}.${targetTable}: ${insertError.message}`);
-          }
-
-          insertedCount += batch.length;
-          const progressVal = 30 + Math.round((insertedCount / totalRows) * 55);
-          setProgress(progressVal);
-        }
-
-        // Update processed calendar tables monitor log in external schema
-        try {
-          await supabase.schema('external').from('processed_calendar_tables').upsert({
-            table_name: targetTable,
-            rows_processed: totalRows,
-            last_processed_at: new Date().toISOString()
-          }, { onConflict: 'table_name' });
-        } catch (procErr) {
-          console.warn("Failed updating processed_calendar_tables:", procErr);
-        }
-      } else {
-        // AFCS Ridership -> Raw CSV data lands directly in the RAW backup table, upserting on 'id'
-        const rawTargetTable = backupTable || `${targetTable}_backup`;
-        for (let i = 0; i < batches.length; i++) {
-          const batch = batches[i];
-          setStatusMessage(`Ingesting raw AFCS data into "AFCS".${rawTargetTable} (Batch ${i + 1} of ${batches.length})...`);
-          
-          const { error: insertError } = await supabase
-            .schema('AFCS')
-            .from(rawTargetTable)
-            .upsert(batch, { onConflict: 'id', ignoreDuplicates: false });
-
-          if (insertError) {
-            throw new Error(`Failed writing raw AFCS data to "AFCS".${rawTargetTable}: ${insertError.message}`);
-          }
-
-          insertedCount += batch.length;
-          const progressVal = 30 + Math.round((insertedCount / totalRows) * 45);
-          setProgress(progressVal);
-        }
-
-        // Trigger downstream analytics transformation procedure if available
-        setProgress(80);
-        setStatusMessage(`Triggering analytics transformation pipeline for ${targetTable}...`);
-        const yearMatch = targetTable.match(/\d{4}/);
-        if (yearMatch) {
-          const yearInt = parseInt(yearMatch[0], 10);
-          try {
-            await supabase.rpc('transform_ridership_table', { p_year: yearInt });
-          } catch (transformErr) {
-            console.info("Transformation trigger notice:", transformErr);
-          }
-        }
-      }
-
-      // Step 4: Record System Audit Log
-      setProgress(90);
-      setStatusMessage("Recording action in System Audit Logs...");
-      
       const { data: userData } = await supabase.auth.getUser();
-      const actorName = userData.user?.email || "Provision Officer";
+      const actorName = userData.user?.email || "Super Administrator";
 
-      try {
-        await supabase.schema('iam').from('audit_logs').insert({
-          actor_username: actorName,
-          action: `CSV Ingestion: ${selectedFile.name}`,
-          target: `${targetSchema}.${targetTable}${backupTable ? ` & ${backupTable}` : ''}`,
-          result: "success"
+      if (category === "afcs-ridership") {
+        // Group files by year
+        const distinctYears = Array.from(new Set(validFiles.map(f => f.year).filter(Boolean)));
+        const targetSchema = "AFCS";
+
+        setProgress(25);
+        setStatusMessage(`Sending ${validFiles.length} monthly AFCS workbook(s) to Internal Python Extractor...`);
+
+        const formData = new FormData();
+        validFiles.forEach(qf => {
+          formData.append("files", qf.file);
         });
-      } catch (logErr) {
-        console.warn("Audit log error:", logErr);
+        formData.append("actor", actorName);
+
+        const response = await fetch("/api/ingest-afcs", {
+          method: "POST",
+          body: formData,
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || "Internal Python Extractor batch execution failed.");
+        }
+
+        setProgress(85);
+        setStatusMessage("Updating database tables and recording audit logs...");
+
+        // Record Audit Logs for each year table
+        for (const yr of distinctYears) {
+          try {
+            await supabase.schema("iam").from("audit_logs").insert({
+              actor_username: actorName,
+              action: `AFCS Batch Ingestion (${validFiles.length} months)`,
+              target: `"AFCS"."ridership_${yr}" & "AFCS"."ridership_${yr}_backup"`,
+              result: "success",
+            });
+          } catch (logErr) {
+            console.warn("Audit log notice:", logErr);
+          }
+        }
+
+        setProgress(100);
+        setStatusMessage("AFCS batch ingestion successfully completed!");
+
+        // Refresh coverage data for the active year
+        fetchCoverage(coverageYear);
+
+        // Update queued files status
+        setQueuedFiles(prev =>
+          prev.map(f => (f.valid ? { ...f, status: "success", progress: 100, message: "Ingested to main & backup tables" } : f))
+        );
+
+        // Add to history
+        const newHistoryItems: IngestionHistoryItem[] = validFiles.map(qf => ({
+          id: crypto.randomUUID(),
+          filename: qf.name,
+          category: "AFCS Ridership",
+          targetSchema: "AFCS",
+          targetTable: qf.targetTable || "ridership_unknown",
+          backupTable: qf.backupTable || "ridership_unknown_backup",
+          status: "success",
+          timestamp: new Date().toISOString(),
+          details: `Processed via Internal AFCS Extractor into ${targetSchema}.${qf.targetTable} & ${qf.backupTable}.`,
+        }));
+
+        saveHistory([...newHistoryItems, ...history]);
+
+        toast.success("AFCS Ingestion Completed Successfully!", {
+          description: `Processed ${validFiles.length} file(s) into AFCS tables (${distinctYears.map(y => `ridership_${y} & backup`).join(", ")}).`,
+        });
+      } else {
+        // Academic Calendar: Sequential CSV ingestion
+        const totalFiles = validFiles.length;
+        const targetSchema = "external";
+        const newHistoryItems: IngestionHistoryItem[] = [];
+
+        for (let idx = 0; idx < totalFiles; idx++) {
+          const qf = validFiles[idx];
+          const targetTable = qf.targetTable!;
+
+          setStatusMessage(`Processing ${qf.name} (${idx + 1} of ${totalFiles})...`);
+          setQueuedFiles(prev =>
+            prev.map(item => (item.id === qf.id ? { ...item, status: "processing", progress: 30 } : item))
+          );
+
+          // Parse CSV
+          const text = await qf.file.text();
+          const parsed = parseCSV(text);
+
+          if (parsed.rows.length === 0) {
+            setQueuedFiles(prev =>
+              prev.map(item => (item.id === qf.id ? { ...item, status: "error", message: "CSV file is empty" } : item))
+            );
+            continue;
+          }
+
+          const batchSize = 100;
+          const batches: Record<string, any>[][] = [];
+          for (let i = 0; i < parsed.rows.length; i += batchSize) {
+            batches.push(parsed.rows.slice(i, i + batchSize));
+          }
+
+          for (let b = 0; b < batches.length; b++) {
+            const { error: insertError } = await supabase
+              .schema(targetSchema)
+              .from(targetTable)
+              .upsert(batches[b], { onConflict: "id", ignoreDuplicates: false });
+
+            if (insertError) {
+              throw new Error(`Failed writing to ${targetSchema}.${targetTable}: ${insertError.message}`);
+            }
+          }
+
+          // Update processed calendar tables monitor log
+          try {
+            await supabase.schema("external").from("processed_calendar_tables").upsert({
+              table_name: targetTable,
+              rows_processed: parsed.rows.length,
+              last_processed_at: new Date().toISOString(),
+            }, { onConflict: "table_name" });
+          } catch (procErr) {
+            console.warn("Monitor log notice:", procErr);
+          }
+
+          // Record Audit log
+          try {
+            await supabase.schema("iam").from("audit_logs").insert({
+              actor_username: actorName,
+              action: `CSV Ingestion: ${qf.name}`,
+              target: `${targetSchema}.${targetTable}`,
+              result: "success",
+            });
+          } catch (logErr) {
+            console.warn("Audit log notice:", logErr);
+          }
+
+          setQueuedFiles(prev =>
+            prev.map(item => (item.id === qf.id ? { ...item, status: "success", progress: 100, message: `${parsed.rows.length} rows inserted` } : item))
+          );
+
+          newHistoryItems.push({
+            id: crypto.randomUUID(),
+            filename: qf.name,
+            category: "Academic Calendar",
+            targetSchema: "external",
+            targetTable,
+            rowsCount: parsed.rows.length,
+            status: "success",
+            timestamp: new Date().toISOString(),
+            details: `Successfully ingested ${parsed.rows.length} rows to ${targetSchema}.${targetTable}.`,
+          });
+
+          setProgress(Math.round(((idx + 1) / totalFiles) * 100));
+        }
+
+        saveHistory([...newHistoryItems, ...history]);
+
+        toast.success("Academic Calendars Ingested!", {
+          description: `Successfully processed ${newHistoryItems.length} calendar dataset(s).`,
+        });
       }
-
-      setProgress(100);
-      setStatusMessage("Data ingestion successfully completed!");
-      await new Promise(r => setTimeout(r, 600));
-
-      // Update history using functional state updater to avoid stale closures
-      setHistory((prevHistory) => {
-        const itemExists = prevHistory.some(item => item.id === historyEntry.id);
-        const updated: IngestionHistoryItem[] = itemExists
-          ? prevHistory.map(item => 
-              item.id === historyEntry.id 
-                ? { ...item, status: "success" as const, details: `Successfully ingested ${totalRows} rows to ${targetSchema}.${targetTable}${backupTable ? ` and created backup ${backupTable}` : ''}.` }
-                : item
-            )
-          : [{ ...historyEntry, status: "success" as const, details: `Successfully ingested ${totalRows} rows to ${targetSchema}.${targetTable}${backupTable ? ` and created backup ${backupTable}` : ''}.` }, ...prevHistory];
-        
-        if (typeof window !== "undefined") {
-          localStorage.setItem("iam_data_ingestion_history", JSON.stringify(updated.slice(0, 30)));
-        }
-        return updated;
-      });
-
-      toast.success("Ingestion Completed Successfully!", {
-        description: `${totalRows} rows ingested into ${targetSchema}.${targetTable}${backupTable ? ` (with ${backupTable} backup)` : ''}.`
-      });
-
-      // Clear selection
-      setSelectedFile(null);
-      setParsedData(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err: any) {
-      console.error("Ingestion failed:", err);
+      console.error("Batch ingestion failed:", err);
       setProgress(100);
-      setStatusMessage(`Ingestion error: ${err.message || "Unknown error"}`);
+      setStatusMessage(`Error: ${err.message || "Unknown error during batch ingestion"}`);
 
-      setHistory((prevHistory) => {
-        const itemExists = prevHistory.some(item => item.id === historyEntry.id);
-        const updated: IngestionHistoryItem[] = itemExists
-          ? prevHistory.map(item => 
-              item.id === historyEntry.id 
-                ? { ...item, status: "error" as const, details: err.message || "Failed during batch insert" }
-                : item
-            )
-          : [{ ...historyEntry, status: "error" as const, details: err.message || "Failed during batch insert" }, ...prevHistory];
+      setQueuedFiles(prev =>
+        prev.map(f => (f.status === "processing" ? { ...f, status: "error", message: err.message || "Failed" } : f))
+      );
 
-        if (typeof window !== "undefined") {
-          localStorage.setItem("iam_data_ingestion_history", JSON.stringify(updated.slice(0, 30)));
-        }
-        return updated;
-      });
-
-      toast.error("Ingestion Failed", { description: err.message || "An unexpected error occurred during ingestion." });
+      toast.error("Batch Ingestion Failed", { description: err.message || "An unexpected error occurred." });
     } finally {
       setTimeout(() => {
         setIsProcessing(false);
         setProgress(0);
         setStatusMessage("");
-      }, 1200);
+      }, 1500);
     }
   };
+
+  const validCount = queuedFiles.filter(f => f.valid).length;
+  const invalidCount = queuedFiles.length - validCount;
+  const MONTHS_LIST = [
+    { num: 1, label: "Jan", full: "January" },
+    { num: 2, label: "Feb", full: "February" },
+    { num: 3, label: "Mar", full: "March" },
+    { num: 4, label: "Apr", full: "April" },
+    { num: 5, label: "May", full: "May" },
+    { num: 6, label: "Jun", full: "June" },
+    { num: 7, label: "Jul", full: "July" },
+    { num: 8, label: "Aug", full: "August" },
+    { num: 9, label: "Sep", full: "September" },
+    { num: 10, label: "Oct", full: "October" },
+    { num: 11, label: "Nov", full: "November" },
+    { num: 12, label: "Dec", full: "December" },
+  ];
 
   return (
     <div className="flex flex-col gap-6 mt-6 pb-12">
@@ -2172,15 +2922,15 @@ function DataIngestionTab() {
           <div>
             <h2 style={{ fontSize: "1.05rem", fontWeight: 700, color: "#111827" }}>Data Ingestion Engine</h2>
             <p style={{ fontSize: "0.78rem", color: "#6B7280", marginTop: 2 }}>
-              Upload external academic calendars and AFCS turnstile ridership datasets directly to Supabase.
+              Upload external academic calendars and monthly AFCS turnstile ridership datasets directly to Supabase.
             </p>
           </div>
           <span
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md self-start sm:self-auto"
-            style={{ background: "#EDE9FE", color: "#4B0082", fontSize: "0.72rem", fontWeight: 600, border: "1px solid #DDD6FE" }}
+            style={{ background: "#F3F4F6", color: "#374151", fontSize: "0.72rem", fontWeight: 600, border: "1px solid #E5E7EB" }}
           >
-            <Shield size={13} />
-            CSV Format Verified
+            <Shield size={13} className="text-[#4B0082]" />
+            Schema Verified & Multi-Month Queue Enabled
           </span>
         </div>
 
@@ -2192,92 +2942,187 @@ function DataIngestionTab() {
               Select Ingestion Target Dataset
             </label>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Academic Calendar Option */}
-              <button
-                type="button"
+              {/* Academic Calendar Option Card */}
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() => !isProcessing && handleCategorySwitch("academic-calendar")}
-                disabled={isProcessing}
-                className={`p-4 rounded-xl text-left transition-all flex flex-col justify-between border ${
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    if (!isProcessing) handleCategorySwitch("academic-calendar");
+                  }
+                }}
+                className={`p-4 rounded-xl text-left transition-all flex flex-col justify-between border select-none ${
                   category === "academic-calendar"
-                    ? "border-[#4B0082] bg-[#FAF5FF] ring-1 ring-[#4B0082]"
-                    : "border-gray-200 bg-white hover:bg-gray-50"
+                    ? "border-[#4B0082] bg-purple-50/40 ring-1 ring-[#4B0082]"
+                    : "border-gray-200 bg-white hover:bg-gray-50/80"
                 } ${isProcessing ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className={`p-2 rounded-lg ${category === "academic-calendar" ? "bg-[#4B0082] text-white" : "bg-gray-100 text-gray-600"}`}>
-                      <ClipboardList size={16} />
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`p-2 rounded-lg ${category === "academic-calendar" ? "bg-[#4B0082] text-white" : "bg-gray-100 text-gray-600"}`}>
+                        <ClipboardList size={16} />
+                      </div>
+                      <span className="text-sm font-bold text-gray-900">Academic Calendar</span>
                     </div>
-                    <span className="text-sm font-bold text-gray-900">Academic Calendar</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTemplateModalCategory("academic-calendar");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 rounded-md transition-colors cursor-pointer"
+                        title="View CSV Schema & Template"
+                      >
+                        <FileText size={12} className="text-[#4B0082]" />
+                        <span>View Template</span>
+                      </button>
+                      {category === "academic-calendar" && (
+                        <span className="text-[0.68rem] font-bold text-[#4B0082] bg-white px-2 py-0.5 rounded border border-purple-200">
+                          Active
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  {category === "academic-calendar" && (
-                    <span className="text-[0.68rem] font-bold text-[#4B0082] bg-white px-2 py-0.5 rounded border border-[#DDD6FE]">
-                      Active Target
-                    </span>
-                  )}
+                  <p className="text-xs text-gray-500 mb-3">
+                    Upload semester & event schedules for LRT-2 corridor universities (UST, UP, PUP, ADMU, FEU, UE, TIP).
+                  </p>
                 </div>
-                <p className="text-xs text-gray-500 mb-3">
-                  Upload semester & event schedules for LRT-2 corridor universities (UST, UP, PUP, ADMU, FEU, UE, TIP, SMC).
-                </p>
                 <div className="pt-2 border-t border-gray-200/60 flex items-center justify-between text-[0.72rem] text-gray-500 font-mono">
                   <span>&lt;ABBR&gt;_Academic_Calendar.csv</span>
                   <span className="font-sans font-medium text-gray-700">Schema: <strong>external</strong></span>
                 </div>
-              </button>
+              </div>
 
-              {/* AFCS Ridership Option */}
-              <button
-                type="button"
+              {/* AFCS Ridership Option Card */}
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() => !isProcessing && handleCategorySwitch("afcs-ridership")}
-                disabled={isProcessing}
-                className={`p-4 rounded-xl text-left transition-all flex flex-col justify-between border ${
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    if (!isProcessing) handleCategorySwitch("afcs-ridership");
+                  }
+                }}
+                className={`p-4 rounded-xl text-left transition-all flex flex-col justify-between border select-none ${
                   category === "afcs-ridership"
-                    ? "border-[#4B0082] bg-[#FAF5FF] ring-1 ring-[#4B0082]"
-                    : "border-gray-200 bg-white hover:bg-gray-50"
+                    ? "border-[#4B0082] bg-purple-50/40 ring-1 ring-[#4B0082]"
+                    : "border-gray-200 bg-white hover:bg-gray-50/80"
                 } ${isProcessing ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className={`p-2 rounded-lg ${category === "afcs-ridership" ? "bg-[#4B0082] text-white" : "bg-gray-100 text-gray-600"}`}>
-                      <Database size={16} />
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`p-2 rounded-lg ${category === "afcs-ridership" ? "bg-[#4B0082] text-white" : "bg-gray-100 text-gray-600"}`}>
+                        <Database size={16} />
+                      </div>
+                      <span className="text-sm font-bold text-gray-900">AFCS Monthly Ridership (1-12 Months Batch)</span>
                     </div>
-                    <span className="text-sm font-bold text-gray-900">AFCS Turnstile Ridership</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTemplateModalCategory("afcs-ridership");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 rounded-md transition-colors cursor-pointer"
+                        title="View Excel/CSV Schema & Template"
+                      >
+                        <FileText size={12} className="text-[#4B0082]" />
+                        <span>View Template</span>
+                      </button>
+                      {category === "afcs-ridership" && (
+                        <span className="text-[0.68rem] font-bold text-[#4B0082] bg-white px-2 py-0.5 rounded border border-purple-200">
+                          Active
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  {category === "afcs-ridership" && (
-                    <span className="text-[0.68rem] font-bold text-[#4B0082] bg-white px-2 py-0.5 rounded border border-[#DDD6FE]">
-                      Active Target
-                    </span>
-                  )}
+                  <p className="text-xs text-gray-500 mb-3">
+                    Upload up to 12 monthly turnstile workbooks (.xlsx) at once. Auto-creates Main (<code>ridership_YYYY</code>) & Raw Backup (<code>ridership_YYYY_backup</code>) tables via Python Extractor.
+                  </p>
                 </div>
-                <p className="text-xs text-gray-500 mb-3">
-                  Upload hourly station turnstile entry/exit matrices by year with automated backup generation.
-                </p>
                 <div className="pt-2 border-t border-gray-200/60 flex items-center justify-between text-[0.72rem] text-gray-500 font-mono">
-                  <span>ridership_&lt;YYYY&gt;.csv</span>
-                  <span className="font-sans font-medium text-gray-700">Schema: <strong>AFCS</strong></span>
+                  <span>[1-12]. AFCS-[Month][YYYY].xlsx</span>
+                  <span className="font-sans font-medium text-gray-700">Schema: <strong>AFCS</strong> (Main & Backup)</span>
                 </div>
-              </button>
+              </div>
             </div>
           </div>
 
-          {/* File Upload Dropzone */}
+          {/* ── 12-Month Database Coverage Matrix (AFCS Only - Auto Detected Year) ── */}
+          {category === "afcs-ridership" && (
+            <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                    Database Month Coverage ({coverageYear}):
+                  </span>
+                  <span className="font-mono text-[0.7rem] bg-purple-50 text-[#4B0082] px-2 py-0.5 rounded border border-purple-200 font-semibold">
+                    AFCS.ridership_{coverageYear}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs font-mono">
+                  <span className="text-gray-500">Coverage:</span>
+                  <strong className="text-[#4B0082]">
+                    {coverageData.ingestedMonths.length} / 12 Months ({coverageData.coveragePercentage}%)
+                  </strong>
+                  <span className="text-gray-400">({coverageData.totalRecords.toLocaleString()} rows in DB)</span>
+                </div>
+              </div>
+
+              {/* 12 Month Badges Matrix (Jan to Dec) */}
+              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1.5">
+                {MONTHS_LIST.map((m) => {
+                  const isIngested = coverageData.ingestedMonths.includes(m.num);
+                  const count = coverageData.monthCounts[m.num] || 0;
+                  return (
+                    <div
+                      key={m.num}
+                      className={`p-2 rounded-lg border text-center flex flex-col items-center justify-center transition-all ${
+                        isIngested
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                          : "bg-white border-gray-200 text-gray-400"
+                      }`}
+                      title={`${m.full} ${coverageYear}: ${isIngested ? `${count} rows in database` : "Not yet ingested"}`}
+                    >
+                      <span className="font-bold text-xs">{m.label}</span>
+                      <span className="text-[0.62rem] font-mono mt-0.5">
+                        {isIngested ? `✓ ${count}` : "Pending"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Template Modal Popup */}
+          {templateModalCategory && (
+            <IngestionTemplateModal
+              category={templateModalCategory}
+              onClose={() => setTemplateModalCategory(null)}
+            />
+          )}
+
+          {/* Multi-File Upload Dropzone */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                Upload CSV File
+                {category === "academic-calendar" ? "Upload Academic Calendar Files" : "Upload Monthly AFCS Excel / CSV Workbooks"}
               </label>
-              {selectedFile && !isProcessing && (
+              {queuedFiles.length > 0 && !isProcessing && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    setParsedData(null);
-                    setFileNameError(null);
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                  }}
+                  onClick={handleClearQueue}
                   className="text-xs text-red-600 hover:text-red-700 font-medium cursor-pointer"
                 >
-                  Remove File
+                  Clear Queue ({queuedFiles.length})
                 </button>
               )}
             </div>
@@ -2289,60 +3134,223 @@ function DataIngestionTab() {
                 e.preventDefault();
                 e.stopPropagation();
                 if (isProcessing) return;
-                const file = e.dataTransfer.files?.[0];
-                if (file) handleFileChange(file);
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                  handleFilesAdded(e.dataTransfer.files);
+                }
               }}
-              className={`border border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center transition-colors ${
-                fileNameError
-                  ? "border-red-300 bg-red-50/30"
-                  : selectedFile
-                  ? "border-emerald-400 bg-emerald-50/20"
+              className={`border border-dashed rounded-xl p-6 flex flex-col items-center justify-center text-center transition-colors ${
+                queuedFiles.length > 0
+                  ? "border-purple-300 bg-purple-50/20"
                   : "border-gray-300 hover:border-gray-400 bg-gray-50/40 hover:bg-gray-50"
               } ${isProcessing ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
             >
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
+                multiple
+                accept={category === "academic-calendar" ? ".csv,text/csv" : ".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"}
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    handleFilesAdded(e.target.files);
+                  }
+                }}
                 className="hidden"
               />
 
-              <div className="w-10 h-10 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center mb-2.5 text-gray-600">
-                {selectedFile ? <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> : <Upload className="w-5 h-5 text-[#4B0082]" />}
+              <div className="w-10 h-10 rounded-full bg-white border border-gray-200 shadow-xs flex items-center justify-center mb-2 text-[#4B0082]">
+                <Upload className="w-5 h-5" />
               </div>
 
               <p className="text-sm font-semibold text-gray-800">
-                {selectedFile ? selectedFile.name : "Click to browse or drag and drop CSV file"}
+                Click to browse or drag and drop multiple monthly files
               </p>
 
               <p className="text-xs text-gray-400 mt-1 font-mono">
-                Expected: {category === "academic-calendar" ? "<ABBR>_Academic_Calendar.csv" : "ridership_<YYYY>.csv"}
+                {category === "academic-calendar"
+                  ? "Accepts multiple: <ABBR>_Academic_Calendar.csv"
+                  : "Accepts 1 to 12 files: [1-12]. AFCS-[Month][YYYY].xlsx (e.g. 1. AFCS-Jan2026.xlsx to 12. AFCS-Dec2026.xlsx)"}
               </p>
 
-              {selectedFile && (
-                <span className="mt-2.5 text-[0.72rem] font-semibold text-emerald-700 bg-emerald-100/80 px-2.5 py-0.5 rounded-md">
-                  ✓ Validated format ({(selectedFile.size / 1024).toFixed(1)} KB)
-                </span>
+              {queuedFiles.length > 0 && (
+                <div className="mt-2.5 flex items-center gap-2">
+                  <span className="text-[0.72rem] font-semibold text-purple-800 bg-purple-100 px-2.5 py-0.5 rounded-md border border-purple-200">
+                    {queuedFiles.length} file(s) in queue ({validCount} valid{invalidCount > 0 ? `, ${invalidCount} invalid` : ""})
+                  </span>
+                </div>
               )}
             </div>
-
-            {/* Error Message Display */}
-            {fileNameError && (
-              <div className="mt-3 flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
-                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{fileNameError}</span>
-              </div>
-            )}
           </div>
 
-          {/* Progress Indicator */}
+          {/* Selected Files Queue Container */}
+          {queuedFiles.length > 0 && (
+            <div className="flex flex-col gap-3 p-4 bg-gray-50/80 border border-gray-200 rounded-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-gray-800 uppercase tracking-wider">
+                    Selected Dataset Files Queue
+                  </span>
+                  <span className="text-[0.7rem] font-mono px-2 py-0.5 bg-white border border-gray-200 rounded-md font-semibold text-gray-700">
+                    {validCount} ready / {queuedFiles.length} total
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => !isProcessing && fileInputRef.current?.click()}
+                    disabled={isProcessing}
+                    className="text-xs text-[#4B0082] hover:underline font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    + Add more files
+                  </button>
+                </div>
+              </div>
+
+              {/* File List Cards */}
+              <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+                {queuedFiles.map((qf) => {
+                  const match = qf.name.match(/afcs[-_ ]*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[^0-9]*(20\d{2})/i);
+                  const monthNum = match ? MONTH_ORDER_MAP[match[1].toLowerCase()] : null;
+                  const isAlreadyInDB = category === "afcs-ridership" && monthNum && coverageData.ingestedMonths.includes(monthNum) && qf.year && parseInt(qf.year, 10) === coverageYear;
+
+                  return (
+                    <div
+                      key={qf.id}
+                      className={`p-3 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs transition-colors ${
+                        !qf.valid
+                          ? "bg-red-50/50 border-red-200 text-red-900"
+                          : qf.status === "success"
+                          ? "bg-emerald-50/50 border-emerald-200 text-emerald-900"
+                          : qf.status === "error"
+                          ? "bg-red-50/50 border-red-200 text-red-900"
+                          : qf.status === "processing"
+                          ? "bg-purple-50/60 border-purple-200 text-purple-900"
+                          : "bg-white border-gray-200 text-gray-800"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`p-1.5 rounded-md shrink-0 ${
+                          !qf.valid ? "bg-red-100 text-red-700" : qf.status === "success" ? "bg-emerald-100 text-emerald-700" : "bg-purple-100 text-[#4B0082]"
+                        }`}>
+                          <FileSpreadsheet size={16} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono font-bold truncate max-w-[260px]" title={qf.name}>
+                              {qf.name}
+                            </span>
+                            <span className="text-[0.68rem] text-gray-500 font-mono">
+                              ({(qf.size / 1024).toFixed(1)} KB)
+                            </span>
+                            {qf.monthName && (
+                              <span className="text-[0.65rem] font-semibold bg-purple-100 text-[#4B0082] px-1.5 py-0.2 rounded border border-purple-200">
+                                {qf.monthName}
+                              </span>
+                            )}
+                            {isAlreadyInDB && (
+                              <span className="text-[0.65rem] font-semibold bg-blue-100 text-blue-800 px-1.5 py-0.2 rounded border border-blue-200">
+                                ℹ️ Month Already In DB (Safe Update)
+                              </span>
+                            )}
+                          </div>
+                          {qf.valid ? (
+                            <p className="text-[0.7rem] text-gray-500 mt-0.5 font-mono">
+                              Target: {category === "afcs-ridership" ? `AFCS.${qf.targetTable} & AFCS.${qf.backupTable}` : `external.${qf.targetTable}`}
+                            </p>
+                          ) : (
+                            <p className="text-[0.7rem] text-red-600 mt-0.5">
+                              ⚠️ {qf.error}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                        {qf.status === "processing" ? (
+                          <span className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold text-[#4B0082] bg-purple-100 px-2 py-0.5 rounded">
+                            <Loader2 size={11} className="animate-spin" />
+                            Processing...
+                          </span>
+                        ) : qf.status === "success" ? (
+                          <span className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                            <Check size={12} />
+                            Ingested
+                          </span>
+                        ) : qf.status === "error" ? (
+                          <span className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-red-700 bg-red-100 px-2 py-0.5 rounded">
+                            <AlertTriangle size={12} />
+                            Failed
+                          </span>
+                        ) : qf.valid ? (
+                          <span className="text-[0.68rem] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                            ✓ Format Valid
+                          </span>
+                        ) : (
+                          <span className="text-[0.68rem] font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                            Invalid
+                          </span>
+                        )}
+
+                        {!isProcessing && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveQueuedFile(qf.id)}
+                            className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            title="Remove from queue"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Ingestion Trigger Button Bar */}
+              <div className="pt-2 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="text-xs text-gray-600">
+                  {category === "afcs-ridership" ? (
+                    <span>
+                      Files will be cleaned & inserted into both <strong>Main Transformed</strong> and <strong>Raw Backup</strong> tables via Python Extractor.
+                    </span>
+                  ) : (
+                    <span>
+                      Academic calendar milestones will be batch upserted into schema <strong>external</strong>.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={handleIngestQueue}
+                    disabled={isProcessing || validCount === 0}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#4B0082] text-white text-xs font-semibold rounded-lg hover:bg-[#3d006a] transition shadow-sm disabled:opacity-50 cursor-pointer"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" />
+                        <span>Ingesting Batch...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Database size={13} />
+                        <span>Ingest {validCount} Valid File{validCount === 1 ? "" : "s"}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Progress Bar Indicator */}
           {isProcessing && (
-            <div className="p-4 rounded-xl bg-purple-50/60 border border-purple-200 flex flex-col gap-2">
+            <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-200 flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs font-semibold text-[#4B0082]">
                 <span className="flex items-center gap-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  {statusMessage || "Processing..."}
+                  {statusMessage || "Processing batch..."}
                 </span>
                 <span className="font-mono">{progress}%</span>
               </div>
@@ -2351,56 +3359,6 @@ function DataIngestionTab() {
                   className="h-full bg-[#4B0082] rounded-full transition-all duration-300"
                   style={{ width: `${progress}%` }}
                 />
-              </div>
-            </div>
-          )}
-
-          {/* CSV Preview & Action Button */}
-          {parsedData && parsedData.rows.length > 0 && !isProcessing && (
-            <div className="flex flex-col gap-3 pt-2 border-t border-gray-100">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                  Data Preview ({Math.min(5, parsedData.rows.length)} of {parsedData.rows.length} rows)
-                </span>
-                <span className="text-xs text-gray-500">
-                  {parsedData.headers.length} columns detected
-                </span>
-              </div>
-
-              <div className="border border-gray-200 rounded-lg overflow-x-auto max-h-52">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-gray-50 border-b border-gray-200">
-                      {parsedData.headers.map((h, i) => (
-                        <th key={i} className="px-3 py-2 font-semibold text-gray-600 uppercase text-[0.68rem] whitespace-nowrap">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {parsedData.rows.slice(0, 5).map((row, rIdx) => (
-                      <tr key={rIdx} className="hover:bg-gray-50">
-                        {parsedData.headers.map((h, cIdx) => (
-                          <td key={cIdx} className="px-3 py-2 text-gray-700 whitespace-nowrap max-w-[200px] truncate font-mono text-[0.72rem]">
-                            {row[h] || "-"}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="flex justify-end pt-1">
-                <button
-                  type="button"
-                  onClick={handleIngest}
-                  disabled={isProcessing || !selectedFile}
-                  className="px-5 py-2 bg-[#4B0082] text-white text-xs font-semibold rounded-lg hover:bg-[#3d006a] transition shadow-sm disabled:opacity-50 cursor-pointer"
-                >
-                  Ingest {parsedData.rows.length} Records
-                </button>
               </div>
             </div>
           )}
@@ -2415,7 +3373,7 @@ function DataIngestionTab() {
         <div className="px-6 py-4 border-b flex items-center justify-between" style={{ borderColor: "#F3F4F6" }}>
           <div>
             <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: "#111827" }}>Recent Ingestion Activity</h3>
-            <p style={{ fontSize: "0.75rem", color: "#6B7280", marginTop: 2 }}>Audit history of CSV ingestion uploads.</p>
+            <p style={{ fontSize: "0.75rem", color: "#6B7280", marginTop: 2 }}>Audit history of CSV and monthly AFCS uploads.</p>
           </div>
           <span
             className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold"
@@ -2429,7 +3387,7 @@ function DataIngestionTab() {
           <table className="w-full border-collapse">
             <thead>
               <tr style={{ background: "#F9FAFB", borderBottom: "1px solid #E5E7EB" }}>
-                {["File Name", "Category", "Target Schema & Table", "Rows", "Status", "Timestamp"].map((h) => (
+                {["File Name", "Category", "Target Schema & Table(s)", "Rows", "Status", "Timestamp"].map((h) => (
                   <th
                     key={h}
                     style={{
@@ -2474,9 +3432,14 @@ function DataIngestionTab() {
                       <span className="font-mono text-[#4B0082] font-semibold">
                         {item.targetSchema}.{item.targetTable}
                       </span>
+                      {item.backupTable && (
+                        <span className="block font-mono text-[0.7rem] text-gray-500">
+                          + {item.targetSchema}.{item.backupTable}
+                        </span>
+                      )}
                     </td>
                     <td style={{ padding: "12px 20px", fontSize: "0.78rem", color: "#374151", fontWeight: 500 }}>
-                      {item.rowsCount.toLocaleString()}
+                      {item.rowsCount != null ? item.rowsCount.toLocaleString() : "-"}
                     </td>
                     <td style={{ padding: "12px 20px" }}>
                       {item.status === "success" && (
