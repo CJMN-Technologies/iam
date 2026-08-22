@@ -72,6 +72,8 @@ async function createWindow() {
     icon: path.join(__dirname, '../src/frontend/imports/iam-portal-logo.png'),
     width: 1280,
     height: 800,
+    minWidth: 960,
+    minHeight: 600,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
