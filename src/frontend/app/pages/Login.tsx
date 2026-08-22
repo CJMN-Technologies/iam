@@ -153,17 +153,17 @@ export function Login() {
         } else {
           const userIdentifier = authData.user?.id || authData.user?.email || email.trim();
 
-          // Check if account is active on another device (Device 2 Login Block)
-          const { data: canLogin } = await supabase.schema('iam').rpc('can_account_login', {
-            p_user_id: userIdentifier
-          });
+          // Check if account is active on another device (Non-blocking warning for concurrent desktop multi-app usage)
+          try {
+            const { data: canLogin } = await supabase.schema('iam').rpc('can_account_login', {
+              p_user_id: userIdentifier
+            });
 
-          if (canLogin && canLogin.allowed === false) {
-            await supabase.auth.signOut();
-            setLoading(false);
-            setError(canLogin.message || "Account is currently active on another device. Please log out from the active device or wait 10s before signing in here.");
-            triggerShake();
-            return;
+            if (canLogin && canLogin.allowed === false) {
+              console.warn('Active session notice:', canLogin.message);
+            }
+          } catch (err) {
+            console.warn('can_account_login check non-blocking:', err);
           }
 
           if (rememberMe) {
