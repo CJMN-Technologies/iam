@@ -2592,20 +2592,33 @@ function DataIngestionTab() {
   const fetchCoverage = useCallback(async (year: number) => {
     setCoverageData(prev => ({ ...prev, loading: true }));
     try {
-      const res = await fetch(`/api/afcs-coverage?year=${year}`);
-      const json = await res.json();
-      if (json.success) {
-        setCoverageData({
-          tableExists: json.tableExists,
-          ingestedMonths: json.ingestedMonths || [],
-          monthCounts: json.monthCounts || {},
-          totalRecords: json.totalRecords || 0,
-          coveragePercentage: json.coveragePercentage || 0,
-          loading: false,
-        });
-      } else {
-        setCoverageData(prev => ({ ...prev, loading: false }));
+      const tableName = `ridership_${year}`;
+      const { data, error } = await supabase.schema('AFCS').from(tableName).select('date').limit(10000);
+      
+      if (error) {
+        setCoverageData({ tableExists: false, ingestedMonths: [], monthCounts: {}, totalRecords: 0, coveragePercentage: 0, loading: false });
+        return;
       }
+      
+      const monthCounts: Record<number, number> = {};
+      if (data) {
+        data.forEach((row: { date?: string }) => {
+          if (row.date) {
+            const m = new Date(row.date).getMonth() + 1;
+            monthCounts[m] = (monthCounts[m] || 0) + 1;
+          }
+        });
+      }
+      
+      const ingestedMonths = Object.keys(monthCounts).map(Number).sort((a, b) => a - b);
+      setCoverageData({
+        tableExists: true,
+        ingestedMonths,
+        monthCounts,
+        totalRecords: data ? data.length : 0,
+        coveragePercentage: Math.round((ingestedMonths.length / 12) * 100),
+        loading: false,
+      });
     } catch (err) {
       console.warn("Failed to fetch AFCS coverage:", err);
       setCoverageData(prev => ({ ...prev, loading: false }));
