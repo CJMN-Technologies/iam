@@ -632,7 +632,7 @@ function ProvisionTab({ onAddUser, onSuccess, users }: { readonly onAddUser: (u:
     }
     
     const hashStr = Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
-    return `${prefix}-${hashStr}`;
+    return `${prefix}#${hashStr}aA1!`;
   }, [form.role, form.first_name, form.last_name, form.email]);
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -2767,6 +2767,19 @@ function DataIngestionTab() {
           }
         }
 
+        setProgress(90);
+        setStatusMessage("Refreshing analytics views to include newly ingested year(s)...");
+
+        // Rebuild analytics views to include any new ridership year tables.
+        // This calls the dynamic view builder functions so that vw_hourly_actuals
+        // and vw_predictive_features auto-discover the newly ingested year(s).
+        try {
+          await supabase.schema("Analytics").rpc("rebuild_vw_hourly_actuals" as any);
+          await supabase.schema("Analytics").rpc("rebuild_vw_predictive_features" as any);
+        } catch (rebuildErr) {
+          console.warn("Analytics view rebuild notice (non-fatal):", rebuildErr);
+        }
+
         setProgress(100);
         setStatusMessage("AFCS batch ingestion successfully completed!");
 
@@ -3528,8 +3541,8 @@ export function IAMPortal() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setPasswordError("Password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      setPasswordError("Password must be at least 8 characters.");
       return;
     }
 

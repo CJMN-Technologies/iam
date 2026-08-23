@@ -55,6 +55,17 @@ The portal enforces strict separation of duties across four standardized operati
   * **Action Payload**: Target user ID, changed role/station permissions, before/after state diffs, and reason codes.
   * **Timestamp & Sequence**: Microsecond-precision ISO-8601 timestamps indexed under standardized `AUDxxxxxx` log keys.
 
+### 2d. AFCS Data Ingestion & Automated View Rebuild
+* **Batch Multi-Month Workbooks**: Ingests multiple monthly `.xlsx` workbooks simultaneously into the `AFCS` schema.
+* **Non-Destructive Upsert**: Dynamically updates volume figures on duplicate conflict while recording automated backups to `ridership_<YYYY>_backup`.
+* **Autonomous View Propagation**: Automatically calls Supabase RPCs `rebuild_vw_hourly_actuals` and `rebuild_vw_predictive_features` post-upload to unpivot newly uploaded data immediately.
+
+### 2e. Password Security Policies & Database Defense-in-Depth
+* **Password Complexity Enforcement**: Requires minimum 8 characters with lowercase, uppercase, digits, and special characters (`#`, `@`, `!`, `-`) across all login and provisioning interfaces.
+* **Leaked Password Prevention**: Integrated with HaveIBeenPwned API to proactively block compromised dictionary passwords.
+* **PostgreSQL Schema Lockdown**: All views enforced with `security_invoker = true`, all functions set with immutable `search_path`, and loose wildcard `{public}` execution revoked from internal trigger procedures.
+* **Automatic Analytics Propagation**: Automatically triggers `rebuild_vw_hourly_actuals()` and `rebuild_vw_predictive_features()` upon batch completion, guaranteeing instant visibility across all analytics views.
+
 ---
 
 ## 3. Database Schema & RLS Guardrails (`"iam"` Schema)

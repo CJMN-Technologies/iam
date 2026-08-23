@@ -432,6 +432,10 @@ export function Login() {
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
+                  <p style={{ fontSize: "0.72rem", color: "#6B7280", marginTop: "4px" }} className="flex items-center gap-1">
+                    <Shield size={12} className="text-[#4B0082] shrink-0" />
+                    <span>Enforced Policy: Min 8 chars (upper, lower, digits, symbols)</span>
+                  </p>
                 </div>
 
                 {/* Remember me + Forgot password */}
