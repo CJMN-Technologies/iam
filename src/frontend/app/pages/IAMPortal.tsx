@@ -3914,6 +3914,13 @@ export function IAMPortal() {
             
             <div className="p-6">
               <form onSubmit={handleChangePassword} className="flex flex-col gap-4">
+                <div className="bg-purple-50 border border-purple-100 rounded-lg p-3 flex items-start gap-2.5">
+                  <Shield className="w-4 h-4 text-[#4B0082] mt-0.5 shrink-0" />
+                  <p className="text-xs text-purple-900 leading-relaxed font-medium">
+                    Password must be at least 8 characters and include uppercase, lowercase, numbers, and symbols.
+                  </p>
+                </div>
+
                 {passwordError && (
                   <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                     <AlertTriangle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
