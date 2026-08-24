@@ -1,6 +1,6 @@
-# Identity and Access Management (IAM) Superadmin Portal
+# Identity and Access Management (IAM) Superadmin Portal (Desktop Application)
 
-A centralized Next.js administrative portal engineered for user lifecycle provisioning, fine-grained Role-Based Access Control (RBAC), and security audit tracking across the LRT-2 operations suite. The IAM Portal serves as the single source of truth for authenticating and authorizing personnel across the **Command Center Decision Support Dashboard** and the **Ground Control Mobile Application**.
+A centralized administrative **Desktop Application** engineered with Next.js and packaged via Electron for user lifecycle provisioning, fine-grained Role-Based Access Control (RBAC), and security audit tracking across the LRT-2 operations suite. The IAM Desktop Portal serves as the single source of truth for authenticating and authorizing personnel across the **Command Center Decision Support Dashboard** and the **Ground Control Mobile Application**.
 
 ---
 
@@ -64,7 +64,6 @@ The portal enforces strict separation of duties across four standardized operati
 * **Password Complexity Enforcement**: Requires minimum 8 characters with lowercase, uppercase, digits, and special characters (`#`, `@`, `!`, `-`) across all login and provisioning interfaces.
 * **Leaked Password Prevention**: Integrated with HaveIBeenPwned API to proactively block compromised dictionary passwords.
 * **PostgreSQL Schema Lockdown**: All views enforced with `security_invoker = true`, all functions set with immutable `search_path`, and loose wildcard `{public}` execution revoked from internal trigger procedures.
-* **Automatic Analytics Propagation**: Automatically triggers `rebuild_vw_hourly_actuals()` and `rebuild_vw_predictive_features()` upon batch completion, guaranteeing instant visibility across all analytics views.
 
 ---
 
@@ -90,7 +89,7 @@ The portal interfaces directly with the dedicated `"iam"` schema in PostgreSQL:
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Framework** | Next.js (v16.2) | Fast SSR/Client routing & component compilation |
-| **Desktop Wrapper** | Electron | Standalone desktop administration client |
+| **Desktop Wrapper** | Electron | Standalone Windows desktop administration client |
 | **Styling** | TailwindCSS & Radix UI | Modern, accessible user interface primitives |
 | **Data Visualization**| Recharts & Lucide React | Activity charts, role distributions, and iconography |
 | **Database Client** | Supabase JS (`@supabase/supabase-js`) | Direct schema-isolated PostgreSQL transactions |
@@ -118,16 +117,14 @@ SMTP_FROM="Sender Name <sender@example.com>"
 ### 2. Dependency Installation
 ```bash
 npm install
-# or `pnpm install`
 ```
 
-### 3. Running in Development
+### 3. Running in Development (Next.js + Electron Desktop)
 ```bash
-# Start Next.js development server on http://localhost:3000
 npm run dev
 ```
 
-### 4. Desktop Packaging
+### 4. Desktop Packaging (Standalone Windows Executable)
 ```bash
 # 1. Build the production static export
 npx next build
