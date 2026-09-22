@@ -622,22 +622,17 @@ function ProvisionTab({ onAddUser, onSuccess, users }: { readonly onAddUser: (u:
 
   const autoPassword = React.useMemo(() => {
     let prefix = "USR";
+    if (form.role === "Provision Officer") prefix = "PO";
     if (form.role === "Command Center Officer") prefix = "CCO";
     if (form.role === "Ground Control Staff") prefix = "GCS";
     if (form.role === "Superadmin" || form.role === "Super Administrator") prefix = "SA";
     
-    const raw = `${form.first_name.trim().toLowerCase()}${form.last_name.trim().toLowerCase()}${form.email.trim().toLowerCase()}`;
-    if (!raw) return `${prefix}-XXXXXX`;
-    
-    let hash = 0;
-    for (let i = 0; i < raw.length; i++) {
-        const char = raw.charCodeAt(i);
-        hash = ((hash << 5) - hash) + char;
-        hash = hash & hash;
+    if (!form.first_name.trim() && !form.last_name.trim() && !form.email.trim()) {
+      return `${prefix}-XXXXXX`;
     }
     
-    const hashStr = Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
-    return `${prefix}#${hashStr}aA1!`;
+    const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+    return `${prefix}#${randomSuffix}aA1!`;
   }, [form.role, form.first_name, form.last_name, form.email]);
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
