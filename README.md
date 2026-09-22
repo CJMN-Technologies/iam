@@ -61,8 +61,9 @@ The portal enforces strict separation of duties across four standardized operati
 * **Autonomous View Propagation**: Automatically calls Supabase RPCs `rebuild_vw_hourly_actuals` and `rebuild_vw_predictive_features` post-upload to unpivot newly uploaded data immediately.
 
 ### 2e. Password Security Policies & Database Defense-in-Depth
-* **Password Complexity Enforcement**: Requires minimum 8 characters with lowercase, uppercase, digits, and special characters (`#`, `@`, `!`, `-`) across all login and provisioning interfaces.
+* **Password Complexity Enforcement**: Requires minimum 8 characters with lowercase, uppercase, digits, and special characters (`#`, `@`, `!`, `-`). Notice banner is cleanly isolated to authenticated **Change Password** modals, keeping primary login interfaces distraction-free.
 * **Leaked Password Prevention**: Integrated with HaveIBeenPwned API to proactively block compromised dictionary passwords.
+* **Universal Superadmin Access (`SAxxxx`)**: Automatically provisions sequential `SAxxxx` IDs via `iam.seq_users_sa` and `tg_generate_user_id`. Superadmins possess unconditional access across all present and future LRT2 DSS apps via `iam.verify_app_access`.
 * **PostgreSQL Schema Lockdown**: All views enforced with `security_invoker = true`, all functions set with immutable `search_path`, and loose wildcard `{public}` execution revoked from internal trigger procedures.
 
 ---
@@ -73,13 +74,12 @@ The portal interfaces directly with the dedicated `"iam"` schema in PostgreSQL:
 
 | Table / View | Key Entity | Purpose |
 |---|:---:|---|
-| `iam.users` | `user_id` (`PK`) | Central user registry storing usernames, encrypted hashes, assigned roles, station assignments, and account statuses. |
-| `iam.roles` | `role_id` (`PK`) | System role definitions with permission bitmasks and scope descriptors. |
-| `iam.audit_logs` | `audit_id` (`PK`) | Immutable audit trail capturing all credential creation, edits, and security events. |
-| `iam.user_sessions` | `session_id` (`PK`)| Active JWT session tracking with automatic idle expiration. |
+| `iam.users` | `id` (`PK`) | Central user registry storing usernames (`SAxxxx`, `POxxxx`, `CCOxxxx`, `GCSxxxx`), encrypted credentials, assigned roles, station posts, and account statuses. |
+| `iam.audit_logs` | `id` (`PK`) | Immutable append-only audit trail capturing all logins, credential updates, and provisioning events. |
+| `iam.seq_users_sa` | `SEQUENCE` | Auto-incrementing sequence dedicated to provisioning Tier-0 Superadmin identifiers. |
 
 ### Row-Level Security (RLS) Directives
-* Direct modification of `iam.users` is strictly restricted to authenticated users bearing `role = 'Super Administrator'` or `role = 'Provisioning Officer'`.
+* Direct modification and read access across `iam.users` is granted to `Superadmin` (`iam.is_superadmin()`) and `Provision Officer`.
 * Audit log records (`iam.audit_logs`) are append-only; update and delete operations are revoked at the database role level.
 
 ---

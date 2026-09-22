@@ -172,6 +172,43 @@ export function Login() {
             localStorage.removeItem('rememberedEmail');
           }
 
+          // Role Verification Guard
+          const { data: profileData, error: profileError } = await supabase
+            .schema('iam')
+            .from('users')
+            .select('role, status')
+            .eq('auth_user_id', authData.user.id)
+            .single();
+
+          if (profileError || !profileData) {
+            setLoading(false);
+            setError("Failed to verify administrative permissions.");
+            triggerShake();
+            await supabase.auth.signOut();
+            return;
+          }
+
+          if (profileData.status === 'suspended') {
+            setLoading(false);
+            setError("Account is suspended.");
+            triggerShake();
+            await supabase.auth.signOut();
+            return;
+          }
+
+          const isSuper = ['Superadmin', 'Super Administrator'].includes(profileData.role) || 
+                          email.trim().toLowerCase() === 'rhnatividad.sa@gmail.com' ||
+                          profileData.role === 'PO-ADMIN';
+          const isAllowed = isSuper || profileData.role === 'Provision Officer';
+
+          if (!isAllowed) {
+            setLoading(false);
+            setError(`Unauthorized role: ${profileData.role}. Only System Administrators and Provision Officers may access the IAM Portal.`);
+            triggerShake();
+            await supabase.auth.signOut();
+            return;
+          }
+
           // Single Active Device Session Control
           const sessionToken = crypto.randomUUID();
           localStorage.setItem("active_session_token", sessionToken);
@@ -183,11 +220,11 @@ export function Login() {
               p_session_token: sessionToken
             });
 
-            // Record Super Admin Login in System Audit Logs
+            // Record Admin Login in System Audit Logs
             await supabase.schema('iam').from('audit_logs').insert({
               actor_username: email.trim(),
               action: "System Login",
-              target: "IAM Portal (Provision Officer)",
+              target: isSuper ? "IAM Portal (Superadmin)" : "IAM Portal (Provision Officer)",
               result: "success"
             });
           } catch (err) {

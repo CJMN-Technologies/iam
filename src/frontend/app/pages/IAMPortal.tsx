@@ -92,7 +92,7 @@ export const LRT2_STATIONS = [
 
 
 
-const ROLES = ["All Roles", "Provision Officer", "Command Center Officer", "Ground Control Staff"];
+const ROLES = ["All Roles", "Superadmin", "Provision Officer", "Command Center Officer", "Ground Control Staff"];
 
 // ─── Toggle Switch ────────────────────────────────────────────────────────────
 function ToggleSwitch({ active, onToggle, disabled }: { readonly active: boolean; readonly onToggle: () => void; readonly disabled?: boolean }) {
@@ -155,7 +155,8 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
       u.mobile.includes(search);
     const matchRole =
       roleFilter === "All Roles" ||
-      (roleFilter === "Provision Officer" && (u.role === "PO-ADMIN" || u.role === "Provision Officer" || u.role === "Superadmin")) ||
+      (roleFilter === "Superadmin" && (u.role === "Superadmin" || u.role === "Super Administrator")) ||
+      (roleFilter === "Provision Officer" && (u.role === "PO-ADMIN" || u.role === "Provision Officer")) ||
       u.role === roleFilter;
     return matchSearch && matchRole;
   });
@@ -335,10 +336,11 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                   {/* System Role */}
                   <td style={{ padding: "14px 20px" }}>
                     {(() => {
-                      const isPoAdmin = user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin";
-                      const displayRole = isPoAdmin ? "Provision Officer" : user.role;
-                      const roleBg = isPoAdmin ? "#FEF3C7" : user.role === "Command Center Officer" ? "#EDE9FE" : "#E0F2FE";
-                      const roleColor = isPoAdmin ? "#D97706" : user.role === "Command Center Officer" ? "#4B0082" : "#0284C7";
+                      const isSuper = user.role === "Superadmin" || user.role === "Super Administrator";
+                      const isPoAdmin = user.role === "PO-ADMIN" || user.role === "Provision Officer";
+                      const displayRole = isSuper ? "Superadmin" : isPoAdmin ? "Provision Officer" : user.role;
+                      const roleBg = isSuper ? "#FEF3C7" : isPoAdmin ? "#FEF9C3" : user.role === "Command Center Officer" ? "#EDE9FE" : "#E0F2FE";
+                      const roleColor = isSuper ? "#B45309" : isPoAdmin ? "#A16207" : user.role === "Command Center Officer" ? "#4B0082" : "#0284C7";
                       return (
                         <span
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
@@ -349,7 +351,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                             fontWeight: 600,
                           }}
                         >
-                          {isPoAdmin || user.role === "Command Center Officer" ? <Shield size={11} /> : <HardHat size={11} />}
+                          {isSuper || isPoAdmin || user.role === "Command Center Officer" ? <Shield size={11} /> : <HardHat size={11} />}
                           {displayRole}
                         </span>
                       );
@@ -367,7 +369,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                       <ToggleSwitch
                         active={user.status === "active"}
                         onToggle={() => toggleStatus(user.id, user.status)}
-                        disabled={user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin"}
+                        disabled={user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin" || user.role === "Super Administrator"}
                       />
                     </div>
                   </td>
@@ -596,6 +598,8 @@ function ProvisionTab({ onAddUser, onSuccess, users }: { readonly onAddUser: (u:
     rolePrefix = "GCS";
   } else if (form.role === "Command Center Officer") {
     rolePrefix = "CCO";
+  } else if (form.role === "Superadmin" || form.role === "Super Administrator") {
+    rolePrefix = "SA";
   }
   const autoUsername = React.useMemo(() => {
     if (!rolePrefix) return "";
@@ -620,6 +624,7 @@ function ProvisionTab({ onAddUser, onSuccess, users }: { readonly onAddUser: (u:
     let prefix = "USR";
     if (form.role === "Command Center Officer") prefix = "CCO";
     if (form.role === "Ground Control Staff") prefix = "GCS";
+    if (form.role === "Superadmin" || form.role === "Super Administrator") prefix = "SA";
     
     const raw = `${form.first_name.trim().toLowerCase()}${form.last_name.trim().toLowerCase()}${form.email.trim().toLowerCase()}`;
     if (!raw) return `${prefix}-XXXXXX`;
@@ -813,6 +818,7 @@ function ProvisionTab({ onAddUser, onSuccess, users }: { readonly onAddUser: (u:
               onBlur={(e) => { e.target.style.borderColor = "#E5E7EB"; e.target.style.boxShadow = "none"; }}
             >
               <option value="">Select role…</option>
+              <option value="Superadmin">Superadmin</option>
               <option value="Command Center Officer">Command Center Officer</option>
               <option value="Ground Control Staff">Ground Control Staff</option>
             </select>
@@ -3507,12 +3513,22 @@ export function IAMPortal() {
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const getUser = async () => {
       const { data } = await supabase.auth.getUser();
       setUserEmail(data.user?.email || null);
+      if (data.user) {
+        const { data: profile } = await supabase
+          .schema('iam')
+          .from('users')
+          .select('role')
+          .eq('auth_user_id', data.user.id)
+          .maybeSingle();
+        setUserRole(profile?.role || null);
+      }
     };
     getUser();
     
@@ -3756,12 +3772,45 @@ export function IAMPortal() {
             </button>
 
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-56 rounded-lg bg-white shadow-lg border border-gray-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/50">
-                <p className="text-xs text-gray-500 font-medium">Logged in as</p>
-                <p className="text-sm font-bold text-gray-900 truncate" title={userEmail || 'User'}>
+            <div className="absolute right-0 mt-2.5 w-64 rounded-xl bg-white shadow-[0_12px_36px_rgba(0,0,0,0.18)] border border-gray-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="px-4 py-3.5 border-b border-gray-100 bg-slate-50/80">
+                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  Logged in as
+                </p>
+                <p className="text-sm font-bold text-gray-900 truncate mb-2" title={userEmail || 'User'}>
                   {userEmail || 'Loading...'}
                 </p>
+                {userRole && (() => {
+                  const isSuper = userRole === 'Superadmin' || userRole === 'Super Administrator';
+                  const isPoAdmin = userRole === 'PO-ADMIN' || userRole === 'Provision Officer';
+                  const isCco = userRole === 'Command Center Officer';
+                  const displayRole = isSuper ? 'Superadmin' : isPoAdmin ? 'Provision Officer' : userRole;
+                  const roleBg = isSuper ? '#FEF3C7' : isPoAdmin ? '#FEF9C3' : isCco ? '#EDE9FE' : '#E0F2FE';
+                  const roleColor = isSuper ? '#B45309' : isPoAdmin ? '#A16207' : isCco ? '#4B0082' : '#0284C7';
+                  const roleBorder = isSuper ? '#FDE68A' : isPoAdmin ? '#FEF08A' : isCco ? '#DDD6FE' : '#BAE6FD';
+
+                  return (
+                    <div className="flex items-center">
+                      <span
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full whitespace-nowrap"
+                        style={{
+                          background: roleBg,
+                          color: roleColor,
+                          border: `1px solid ${roleBorder}`,
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {isSuper || isPoAdmin || isCco ? (
+                          <Shield size={12} className="shrink-0" />
+                        ) : (
+                          <HardHat size={12} className="shrink-0" />
+                        )}
+                        {displayRole}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
               
               <div className="p-1.5">
@@ -3770,9 +3819,9 @@ export function IAMPortal() {
                     setShowUserMenu(false);
                     setIsPasswordModalOpen(true);
                   }}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-700 font-medium rounded-md hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+                  className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-gray-700 font-medium rounded-lg hover:bg-purple-50 hover:text-[#4B0082] transition-colors"
                 >
-                  <Key className="w-4 h-4" />
+                  <Key className="w-4 h-4 text-gray-500" />
                   Change Password
                 </button>
                 
@@ -3781,9 +3830,9 @@ export function IAMPortal() {
                     setShowUserMenu(false);
                     setIsLogoutModalOpen(true);
                   }}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-600 font-medium rounded-md hover:bg-red-50 transition-colors mt-0.5"
+                  className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-red-600 font-medium rounded-lg hover:bg-red-50 transition-colors mt-0.5"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-4 h-4 text-red-500" />
                   Logout
                 </button>
               </div>
