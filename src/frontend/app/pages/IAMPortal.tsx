@@ -3666,7 +3666,15 @@ export function IAMPortal() {
       if (aError) console.error("Audit Logs Error:", aError);
       if (aData) setAuditLogs(aData);
       
-      const { data: eData } = await supabase.schema('external').from('events_consolidated').select('*').order('event_date', { ascending: false }).limit(200);
+      const todayStr = new Date().toLocaleDateString('en-CA');
+      const { data: eData } = await supabase
+        .schema('external')
+        .from('events_consolidated')
+        .select('*')
+        .gte('event_date', todayStr)
+        .order('event_date', { ascending: true })
+        .order('station', { ascending: true })
+        .limit(200);
       if (eData) setScraperEvents(eData);
 
       const { data: cData } = await supabase.schema('external').from('processed_calendar_tables').select('*').order('last_processed_at', { ascending: false });
@@ -3728,7 +3736,15 @@ export function IAMPortal() {
   };
 
   const handleRefreshScraperEvents = async () => {
-    const { data: eData, error: eError } = await supabase.schema('external').from('events_consolidated').select('*').order('event_date', { ascending: false }).limit(200);
+    const todayStr = new Date().toLocaleDateString('en-CA');
+    const { data: eData, error: eError } = await supabase
+      .schema('external')
+      .from('events_consolidated')
+      .select('*')
+      .gte('event_date', todayStr)
+      .order('event_date', { ascending: true })
+      .order('station', { ascending: true })
+      .limit(200);
     if (eError) {
       toast.error("Failed to refresh consolidated events");
     } else if (eData) {
