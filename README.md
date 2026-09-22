@@ -66,6 +66,11 @@ The portal enforces strict separation of duties across four standardized operati
 * **Universal Superadmin Access (`SAxxxx`)**: Automatically provisions sequential `SAxxxx` IDs via `iam.seq_users_sa` and `tg_generate_user_id`. Superadmins possess unconditional access across all present and future LRT2 DSS apps via `iam.verify_app_access`.
 * **PostgreSQL Schema Lockdown**: All views enforced with `security_invoker = true`, all functions set with immutable `search_path`, and loose wildcard `{public}` execution revoked from internal trigger procedures.
 
+### 2f. Data Pipeline Logs & Quality Control
+* **Consolidated Events Monitor (`external.events_consolidated`)**: Unified monitoring cockpit displaying multi-source transit events (scraped LGU announcements, academic calendar dates, station incidents) mapped to specific LRT-2 stations with literature friction weights ($0.00$ to $1.00$).
+* **Academic Calendar Ingestion Logs (`external.processed_calendar_tables`)**: Hourly operational telemetry monitoring institutional schedules (UERM, PUP, UPD, UST, ADMU, TIP, UE, FEU) and rows processed.
+* **Processed AFCS Lineage (`AFCS.ridership_<YYYY>`)**: Verification matrices for annual turnstile entry/exit matrices across active transit years.
+
 ---
 
 ## 3. Database Schema & RLS Guardrails (`"iam"` Schema)

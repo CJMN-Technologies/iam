@@ -67,13 +67,22 @@ interface AuditEntry {
   result: "success" | "warning" | "error";
 }
 
-interface ScraperEvent {
+interface ConsolidatedEvent {
   id: string;
+  station?: string;
+  event_date?: string;
   source_name: string;
-  post_text: string;
-  category: string;
-  post_date: string;
+  event_name?: string;
+  event_category?: string;
+  friction_weight_ref?: number;
+  description?: string;
+  source_url?: string;
+  post_text?: string;
+  category?: string;
+  post_date?: string;
 }
+
+type ScraperEvent = ConsolidatedEvent;
 
 interface CalendarMonitor {
   table_name: string;
@@ -1449,9 +1458,9 @@ function DataPipelineLogsTab({
   const subTabsConfig = [
     {
       id: "scraped-events" as PipelineSubTab,
-      label: "Scraped Events",
-      badge: `${events.length} Feeds`,
-      desc: "Live external intelligence from social media & LGU announcements",
+      label: "Consolidated Events",
+      badge: `${events.length} Events`,
+      desc: "Unified multi-source transit events mapped to stations & literature friction weights",
       icon: <ClipboardList size={16} />
     },
     {
@@ -1548,16 +1557,16 @@ function DataPipelineLogsTab({
 
       {/* ── Sub-Tab Content View ── */}
       <div className="flex-1 flex flex-col">
-        {/* SUB-TAB 1: Scraped Events */}
+        {/* SUB-TAB 1: Consolidated Events */}
         {subTab === "scraped-events" && (
           <>
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Scraped LGU & University Feeds</h3>
-                <p className="text-xs text-gray-500">Real-time incoming text feeds used for academic surge weighting.</p>
+                <h3 className="text-sm font-bold text-gray-900">Consolidated Transit Events & Shocks</h3>
+                <p className="text-xs text-gray-500">Unified consolidated event intelligence (scraped LGU advisories, university calendars, operational notices) mapped to corridor stations.</p>
               </div>
               <span className="text-xs text-purple-900 font-semibold bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-md">
-                external.academic_lgu_events
+                external.events_consolidated
               </span>
             </div>
 
@@ -1565,8 +1574,8 @@ function DataPipelineLogsTab({
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="bg-gray-50/80 border-b border-gray-200">
-                    {["Date", "Source", "Category", "Post Content"].map((h) => (
-                      <th key={h} className="px-5 py-3 text-left text-[0.7rem] font-semibold text-gray-600 uppercase tracking-wider">
+                    {["Date", "Station", "Source", "Event", "Category", "Weight", "Description"].map((h) => (
+                      <th key={h} className="px-4 py-3 text-left text-[0.7rem] font-semibold text-gray-600 uppercase tracking-wider">
                         {h}
                       </th>
                     ))}
@@ -1575,26 +1584,37 @@ function DataPipelineLogsTab({
                 <tbody className="divide-y divide-gray-100">
                   {events.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="text-center py-12 text-gray-400 text-xs">
+                      <td colSpan={7} className="text-center py-12 text-gray-400 text-xs">
                         No events found in the database.
                       </td>
                     </tr>
                   ) : (
                     currentEvents.map((ev) => (
                       <tr key={ev.id} className="hover:bg-gray-50/60 transition-colors">
-                        <td className="px-5 py-3 text-xs text-gray-500 whitespace-nowrap">
-                          {new Date(ev.post_date).toLocaleString()}
+                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
+                          {ev.event_date ? new Date(ev.event_date).toLocaleDateString() : (ev.post_date ? new Date(ev.post_date).toLocaleDateString() : "—")}
                         </td>
-                        <td className="px-5 py-3 text-xs font-bold text-gray-900">
-                          {ev.source_name}
-                        </td>
-                        <td className="px-5 py-3 text-xs">
-                          <span className="px-2 py-0.5 rounded text-[0.7rem] font-bold bg-purple-50 text-[#4B0082] border border-purple-200">
-                            {ev.category}
+                        <td className="px-4 py-3 text-xs whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[0.7rem] font-bold bg-blue-50 text-blue-900 border border-blue-200">
+                            {ev.station || "All Stations"}
                           </span>
                         </td>
-                        <td className="px-5 py-3 text-xs text-gray-600 max-w-md">
-                          <p className="line-clamp-2">{ev.post_text}</p>
+                        <td className="px-4 py-3 text-xs font-bold text-gray-900 whitespace-nowrap">
+                          {ev.source_name}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-semibold text-gray-800 max-w-xs truncate">
+                          {ev.event_name || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-xs whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[0.7rem] font-bold bg-purple-50 text-[#4B0082] border border-purple-200">
+                            {ev.event_category || ev.category || "General"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs font-mono font-semibold text-gray-700 whitespace-nowrap">
+                          {ev.friction_weight_ref !== undefined && ev.friction_weight_ref !== null ? ev.friction_weight_ref : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-gray-600 max-w-md">
+                          <p className="line-clamp-2">{ev.description || ev.post_text || "—"}</p>
                         </td>
                       </tr>
                     ))
@@ -3646,7 +3666,7 @@ export function IAMPortal() {
       if (aError) console.error("Audit Logs Error:", aError);
       if (aData) setAuditLogs(aData);
       
-      const { data: eData } = await supabase.schema('external').from('academic_lgu_events').select('*').order('post_date', { ascending: false }).limit(50);
+      const { data: eData } = await supabase.schema('external').from('events_consolidated').select('*').order('event_date', { ascending: false }).limit(200);
       if (eData) setScraperEvents(eData);
 
       const { data: cData } = await supabase.schema('external').from('processed_calendar_tables').select('*').order('last_processed_at', { ascending: false });
@@ -3708,12 +3728,12 @@ export function IAMPortal() {
   };
 
   const handleRefreshScraperEvents = async () => {
-    const { data: eData, error: eError } = await supabase.schema('external').from('academic_lgu_events').select('*').order('post_date', { ascending: false }).limit(50);
+    const { data: eData, error: eError } = await supabase.schema('external').from('events_consolidated').select('*').order('event_date', { ascending: false }).limit(200);
     if (eError) {
-      toast.error("Failed to refresh scraper feed");
+      toast.error("Failed to refresh consolidated events");
     } else if (eData) {
       setScraperEvents(eData);
-      toast.success("Scraping Quality Control feed refreshed");
+      toast.success("Consolidated events refreshed");
     }
   };
 
@@ -3728,7 +3748,7 @@ export function IAMPortal() {
   };
 
   const handleSyncScraper = async () => {
-     toast.success("Triggered Re-sync of academic LGU events.");
+     toast.success("Triggered Re-sync of consolidated events.");
   };
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
