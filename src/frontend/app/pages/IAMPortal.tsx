@@ -3596,11 +3596,36 @@ export function IAMPortal() {
         return;
       }
 
-      // Single Active Device Session Control Check
+      // Check role authorization first
+      const { data: roleData } = await supabase.schema('iam').rpc('current_user_role');
+      let effectiveRole = roleData;
+      if (!effectiveRole && session.user) {
+        const { data: profile } = await supabase
+          .schema('iam')
+          .from('users')
+          .select('role')
+          .eq('auth_user_id', session.user.id)
+          .maybeSingle();
+        effectiveRole = profile?.role;
+      }
+
+      const isSuperadmin = ['Superadmin', 'Super Administrator'].includes(effectiveRole) ||
+                           session.user.email === 'rhnatividad.sa@gmail.com';
+      const isAuthorized = effectiveRole === 'Provision Officer' || isSuperadmin;
+
+      if (!isAuthorized) {
+        console.error("Role Error: Unauthorized role", effectiveRole);
+        toast.error("Access Denied: Provision Officer or Superadmin role required.");
+        await supabase.auth.signOut();
+        navigate("/", { replace: true });
+        return;
+      }
+
+      // Single Active Device Session Control Check (Exempt Superadmin from single-device concurrent lock)
       const localSessionToken = localStorage.getItem("active_session_token");
       const userEmail = session.user.email;
 
-      if (userEmail && localSessionToken) {
+      if (userEmail && localSessionToken && !isSuperadmin) {
         const { data: isValid } = await supabase.rpc('check_active_session', {
           p_user_id: userEmail,
           p_session_token: localSessionToken
@@ -3616,15 +3641,6 @@ export function IAMPortal() {
           navigate("/", { replace: true });
           return;
         }
-      }
-      
-      const { data: roleData, error: roleError } = await supabase.schema('iam').rpc('current_user_role');
-      if (roleError || roleData !== 'Provision Officer') {
-        console.error("Role Error:", roleError);
-        toast.error("Access Denied: Provision Officer role required.");
-        await supabase.auth.signOut();
-        navigate("/", { replace: true });
-        return;
       }
 
       const { data: uData, error: uError } = await supabase.schema('iam').from('users').select('*').order('created_at', { ascending: false });
@@ -3650,18 +3666,21 @@ export function IAMPortal() {
     const sessionInterval = setInterval(async () => {
       const { data: { session } } = await supabase.auth.getSession();
       const localToken = localStorage.getItem("active_session_token");
-      if (session?.user?.email && localToken) {
-        const { data: isValid } = await supabase.rpc('check_active_session', {
-          p_user_id: session.user.email,
-          p_session_token: localToken
-        });
-        if (isValid === false) {
-          toast.error("Account active on another device", {
-            description: "Your account was logged in from another device. You have been logged out.",
+      if (session?.user?.email) {
+        const isSuperadmin = session.user.email === 'rhnatividad.sa@gmail.com';
+        if (localToken && !isSuperadmin) {
+          const { data: isValid } = await supabase.rpc('check_active_session', {
+            p_user_id: session.user.email,
+            p_session_token: localToken
           });
-          await supabase.auth.signOut();
-          sessionStorage.removeItem("isAuthenticated");
-          return;
+          if (isValid === false) {
+            toast.error("Account active on another device", {
+              description: "Your account was logged in from another device. You have been logged out.",
+            });
+            await supabase.auth.signOut();
+            sessionStorage.removeItem("isAuthenticated");
+            return;
+          }
         }
         // Touch heartbeat to keep active session fresh every 10 seconds
         await supabase.schema('iam').rpc('touch_user_heartbeat', { p_user_id: session.user.email });
