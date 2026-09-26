@@ -3785,22 +3785,20 @@ export function IAMPortal() {
       <Toaster position="top-right" richColors />
       {/* ── Top Horizontal Navbar ── */}
       <header
-        className="flex-shrink-0 flex items-center justify-between px-8 py-4 shadow-md z-10"
+        className="flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 shadow-[0_4px_16px_rgba(0,0,0,0.12)] relative z-10"
         style={{ background: "#4B0082" }}
       >
-        <div className="flex items-center gap-2">
-          <div className="flex items-center justify-center h-[52px]">
-            <img src={lrtLogo.src} alt="LRT-2 Logo" className="h-full w-auto object-contain drop-shadow-md" />
-          </div>
-          <div className="flex flex-col justify-center h-[52px]">
-            <h1 className="text-white font-bold tracking-wide leading-tight" style={{ fontSize: "1.25rem", letterSpacing: "0.02em" }}>Identity & Access Management Portal</h1>
-            <span style={{ color: "#FFFFFF", fontSize: "0.85rem", fontWeight: 500, marginTop: "2px" }}>Provision System</span>
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <img src={lrtLogo.src} alt="LRT-2 Logo" className="w-10 h-10 sm:w-14 sm:h-14 object-contain shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-white tracking-wide font-bold truncate leading-tight" style={{ fontSize: "1.25rem", letterSpacing: "0.02em" }}>Identity & Access Management</h1>
+            <p className="text-[#D8BFD8] font-medium font-['Inter'] truncate" style={{ fontSize: "0.85rem", marginTop: "2px" }}>Provision System</p>
           </div>
         </div>
         
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           {/* Date: formatted same as Dashboard */}
-          <div className="text-white text-xs sm:text-sm font-medium font-['Inter'] whitespace-nowrap">
+          <div className="text-white font-medium font-['Inter'] whitespace-nowrap" style={{ fontSize: "0.95rem" }}>
             {new Date().toLocaleDateString('en-US', {
               month: 'short',
               day: 'numeric',
