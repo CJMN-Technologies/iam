@@ -137,3 +137,18 @@ npx next build
 # 2. Package into a Windows .exe installer
 npx electron-builder --win nsis
 ```
+
+---
+
+## 6. Applying Updates & Redeploying
+
+Because the IAM Superadmin Portal is packaged as an Electron desktop application rather than a web-hosted site, updates to the code cannot be pushed over the internet automatically. 
+
+When you make changes to the codebase, you must rebuild the application:
+1. Recompile the frontend and run the electron-builder:
+   ```bash
+   npm run build:next
+   npm run build:electron
+   ```
+2. Retrieve the newly compiled `.exe` installer from the `dist/` directory.
+3. Distribute the new `.exe` to the administrators. When they run the installer, it will seamlessly overwrite their existing application files with the new update while preserving their local authentication tokens.

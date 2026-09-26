@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
   ChevronDown,
-  UserCircle2,
+  User,
   Users,
   ClipboardList,
   UserPlus,
@@ -494,7 +494,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
             <div className="px-6 py-6 flex flex-col gap-6">
               <div className="flex items-center gap-4">
                 <div className="relative group w-16 h-16 rounded-full flex items-center justify-center flex-shrink-0 text-[#4B0082] overflow-hidden" style={{ background: "#F7F0FF" }}>
-                  <UserCircle2 size={32} className="transition-opacity duration-200 group-hover:opacity-20" />
+                  <User size={32} className="transition-opacity duration-200 group-hover:opacity-20" />
                   <label className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer z-10">
                     <Camera size={18} className="text-white mb-0.5" />
                     <span className="text-[0.55rem] font-semibold text-white uppercase tracking-wider">Photo</span>
@@ -3562,6 +3562,8 @@ export function IAMPortal() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordLoading, setPasswordLoading] = useState(false);
   const [passwordError, setPasswordError] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3624,8 +3626,7 @@ export function IAMPortal() {
         effectiveRole = profile?.role;
       }
 
-      const isSuperadmin = ['Superadmin', 'Super Administrator'].includes(effectiveRole) ||
-                           session.user.email === 'rhnatividad.sa@gmail.com';
+      const isSuperadmin = ['Superadmin', 'Super Administrator'].includes(effectiveRole);
       const isAuthorized = effectiveRole === 'Provision Officer' || isSuperadmin;
 
       if (!isAuthorized) {
@@ -3690,7 +3691,8 @@ export function IAMPortal() {
       const { data: { session } } = await supabase.auth.getSession();
       const localToken = localStorage.getItem("active_session_token");
       if (session?.user?.email) {
-        const isSuperadmin = session.user.email === 'rhnatividad.sa@gmail.com';
+        const { data: userProfile } = await supabase.schema('iam').from('users').select('role').eq('auth_user_id', session.user.id).maybeSingle();
+        const isSuperadmin = ['Superadmin', 'Super Administrator'].includes(userProfile?.role || '');
         if (localToken && !isSuperadmin) {
           const { data: isValid } = await supabase.rpc('check_active_session', {
             p_user_id: session.user.email,
@@ -3809,16 +3811,10 @@ export function IAMPortal() {
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center justify-center w-10 h-10 rounded-full text-white transition-all duration-200"
-              style={{ 
-                border: "1px solid rgba(255,255,255,0.4)", 
-                background: "transparent",
-                cursor: "pointer"
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.1)")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+              className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/20 text-white transition-all shrink-0"
+              title="Profile Menu"
             >
-              <UserCircle2 size={20} />
+              <User className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
           {showUserMenu && (
@@ -4029,23 +4025,41 @@ export function IAMPortal() {
                 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-semibold text-gray-700">New Password</label>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm outline-none focus:ring-2 focus:ring-[#4B0082]/40 transition-all"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      className="w-full pl-4 pr-10 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm outline-none focus:ring-2 focus:ring-[#4B0082]/40 transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+                    >
+                      {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-semibold text-gray-700">Confirm New Password</label>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm outline-none focus:ring-2 focus:ring-[#4B0082]/40 transition-all"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showConfirmPassword ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      className="w-full pl-4 pr-10 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm outline-none focus:ring-2 focus:ring-[#4B0082]/40 transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+                    >
+                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
                 </div>
                 
                 <div className="flex justify-end gap-3 mt-4">

@@ -196,9 +196,7 @@ export function Login() {
             return;
           }
 
-          const isSuper = ['Superadmin', 'Super Administrator'].includes(profileData.role) || 
-                          email.trim().toLowerCase() === 'rhnatividad.sa@gmail.com' ||
-                          profileData.role === 'PO-ADMIN';
+          const isSuper = ['Superadmin', 'Super Administrator', 'PO-ADMIN'].includes(profileData.role);
           const isAllowed = isSuper || profileData.role === 'Provision Officer';
 
           if (!isAllowed) {
