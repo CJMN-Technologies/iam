@@ -34,3 +34,12 @@ yarn-error.log*
 
 # typescript cache
 *.tsbuildinfo
+
+# Scratch & confidential research artifacts
+scratch/
+[Aa]cademic [Pp]aper/
+[Aa]cademic-[Pp]aper/
+academic_paper/
+*manuscript*
+*Manuscript*
+*.docx
