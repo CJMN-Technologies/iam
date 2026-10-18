@@ -61,27 +61,64 @@ Deno.serve(async (req) => {
         `,
       };
     } else if (type === 'forgot-password') {
-      // 1. Generate a secure temporary password
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
-      let tempPassword = '';
-      for (let i = 0; i < 12; i++) {
-        tempPassword += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      
-      // 2. Update the user's password in Supabase Auth using the Service Role Key
       const { createClient } = await import("npm:@supabase/supabase-js");
       const supabaseAdmin = createClient(
         Deno.env.get('SUPABASE_URL') ?? '',
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
       );
 
-      // We have to find the user by email first to get their ID
-      const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers();
+      let targetEmail = (email || '').trim().toLowerCase();
+      // If input is a username instead of an email, look up corresponding email in iam.users
+      if (!targetEmail.includes('@')) {
+        const { data: userData } = await supabaseAdmin
+          .schema('iam')
+          .from('users')
+          .select('email')
+          .ilike('username', email.trim())
+          .maybeSingle();
+        if (userData?.email) {
+          targetEmail = userData.email.trim().toLowerCase();
+        }
+      }
+
+      // Find user by email to retrieve auth ID
+      const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
       if (userError) throw new Error('Error listing users: ' + userError.message);
       
-      const user = users.users.find(u => u.email === email);
-      if (!user) throw new Error('User not found.');
+      const user = users.users.find(u => (u.email || '').trim().toLowerCase() === targetEmail);
+      if (!user) throw new Error(`User account not found for '${email}'.`);
 
+      // 1. Generate a secure temporary password guaranteed to satisfy Supabase Auth policy
+      // Policy requires: at least 1 lowercase, 1 uppercase, 1 digit, and 1 special symbol
+      const lowers = 'abcdefghijklmnopqrstuvwxyz';
+      const uppers = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const digits = '0123456789';
+      const symbols = '!@#$%^&*()_+-=';
+
+      const tempChars = [
+        lowers.charAt(Math.floor(Math.random() * lowers.length)),
+        lowers.charAt(Math.floor(Math.random() * lowers.length)),
+        uppers.charAt(Math.floor(Math.random() * uppers.length)),
+        uppers.charAt(Math.floor(Math.random() * uppers.length)),
+        digits.charAt(Math.floor(Math.random() * digits.length)),
+        digits.charAt(Math.floor(Math.random() * digits.length)),
+        symbols.charAt(Math.floor(Math.random() * symbols.length)),
+        symbols.charAt(Math.floor(Math.random() * symbols.length)),
+      ];
+
+      const allChars = lowers + uppers + digits + symbols;
+      while (tempChars.length < 14) {
+        tempChars.push(allChars.charAt(Math.floor(Math.random() * allChars.length)));
+      }
+
+      // Fisher-Yates shuffle to randomize character order
+      for (let i = tempChars.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [tempChars[i], tempChars[j]] = [tempChars[j], tempChars[i]];
+      }
+      const tempPassword = tempChars.join('');
+
+      // 2. Update user password in Supabase Auth
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
         password: tempPassword
       });
@@ -92,13 +129,13 @@ Deno.serve(async (req) => {
 
       mailOptions = {
         from: Deno.env.get('SMTP_FROM') || '"IAM Portal" <no-reply@example.com>',
-        to: email,
+        to: targetEmail,
         subject: 'LRT2 System - Temporary Password',
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
             <h2 style="color: #4B0082;">Password Reset Request</h2>
             <p>Hello,</p>
-            <p>A request was made to reset the password for your LRT2 System account associated with this email (${email}).</p>
+            <p>A request was made to reset the password for your LRT2 System account associated with this email (${targetEmail}).</p>
             
             <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
               <h3 style="margin-top: 0; color: #1f2937;">Your Temporary Password</h3>
