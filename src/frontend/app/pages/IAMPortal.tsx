@@ -101,7 +101,7 @@ export const LRT2_STATIONS = [
 
 
 
-const ROLES = ["All Roles", "Superadmin", "Provision Officer", "Command Center Officer", "Ground Control Staff"];
+const ROLES = ["All Roles", "Superadmin", "Command Center Officer", "Ground Control Staff"];
 
 // ─── Toggle Switch ────────────────────────────────────────────────────────────
 function ToggleSwitch({ active, onToggle, disabled }: { readonly active: boolean; readonly onToggle: () => void; readonly disabled?: boolean }) {
@@ -110,7 +110,7 @@ function ToggleSwitch({ active, onToggle, disabled }: { readonly active: boolean
       type="button"
       onClick={disabled ? undefined : onToggle}
       disabled={disabled}
-      title={disabled ? "Provision Officer status cannot be toggled off" : undefined}
+      title={disabled ? "Superadmin status cannot be toggled off" : undefined}
       className={`relative inline-flex items-center flex-shrink-0 focus:outline-none ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
       style={{ width: 44, height: 24 }}
       aria-label={active ? "Deactivate" : "Activate"}
@@ -164,8 +164,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
       u.mobile.includes(search);
     const matchRole =
       roleFilter === "All Roles" ||
-      (roleFilter === "Superadmin" && (u.role === "Superadmin" || u.role === "Super Administrator")) ||
-      (roleFilter === "Provision Officer" && (u.role === "PO-ADMIN" || u.role === "Provision Officer")) ||
+      (roleFilter === "Superadmin" && (u.role === "Superadmin" || u.role === "Super Administrator" || u.role === "SUPER ADMIN")) ||
       u.role === roleFilter;
     return matchSearch && matchRole;
   });
@@ -345,11 +344,11 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                   {/* System Role */}
                   <td style={{ padding: "14px 20px" }}>
                     {(() => {
-                      const isSuper = user.role === "Superadmin" || user.role === "Super Administrator";
+                      const isSuper = user.role === "Superadmin" || user.role === "Super Administrator" || user.role === "SUPER ADMIN";
                       const isPoAdmin = user.role === "PO-ADMIN" || user.role === "Provision Officer";
-                      const displayRole = isSuper ? "Superadmin" : isPoAdmin ? "Provision Officer" : user.role;
-                      const roleBg = isSuper ? "#FEF3C7" : isPoAdmin ? "#FEF9C3" : user.role === "Command Center Officer" ? "#EDE9FE" : "#E0F2FE";
-                      const roleColor = isSuper ? "#B45309" : isPoAdmin ? "#A16207" : user.role === "Command Center Officer" ? "#4B0082" : "#0284C7";
+                      const displayRole = (isSuper || isPoAdmin) ? "SUPER ADMIN" : user.role;
+                      const roleBg = (isSuper || isPoAdmin) ? "#FEF3C7" : user.role === "Command Center Officer" ? "#EDE9FE" : "#E0F2FE";
+                      const roleColor = (isSuper || isPoAdmin) ? "#B45309" : user.role === "Command Center Officer" ? "#4B0082" : "#0284C7";
                       return (
                         <span
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
@@ -378,7 +377,7 @@ function ActiveDirectoryTab({ users, setUsers }: { readonly users: DirectoryUser
                       <ToggleSwitch
                         active={user.status === "active"}
                         onToggle={() => toggleStatus(user.id, user.status)}
-                        disabled={user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin" || user.role === "Super Administrator"}
+                        disabled={user.role === "PO-ADMIN" || user.role === "Provision Officer" || user.role === "Superadmin" || user.role === "Super Administrator" || user.role === "SUPER ADMIN"}
                       />
                     </div>
                   </td>
@@ -1261,7 +1260,7 @@ function AuditLogsTab({ logs, onRefresh }: { logs: AuditEntry[]; onRefresh: () =
                           GCS
                         </span>
                       )}
-                      {entry.actor_username.includes("@") && (
+                      {(entry.actor_username.includes("@") || entry.actor_username.includes("ADMIN")) && (
                         <span className="text-[0.65rem] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-[#4B0082] border border-purple-200">
                           SUPER ADMIN
                         </span>
@@ -3626,7 +3625,7 @@ export function IAMPortal() {
         effectiveRole = profile?.role;
       }
 
-      const isSuperadmin = ['Superadmin', 'Super Administrator'].includes(effectiveRole);
+      const isSuperadmin = ['Superadmin', 'Super Administrator', 'SUPER ADMIN'].includes(effectiveRole);
       const isAuthorized = effectiveRole === 'Provision Officer' || isSuperadmin;
 
       if (!isAuthorized) {
@@ -3692,7 +3691,7 @@ export function IAMPortal() {
       const localToken = localStorage.getItem("active_session_token");
       if (session?.user?.email) {
         const { data: userProfile } = await supabase.schema('iam').from('users').select('role').eq('auth_user_id', session.user.id).maybeSingle();
-        const isSuperadmin = ['Superadmin', 'Super Administrator'].includes(userProfile?.role || '');
+        const isSuperadmin = ['Superadmin', 'Super Administrator', 'SUPER ADMIN'].includes(userProfile?.role || '');
         if (localToken && !isSuperadmin) {
           const { data: isValid } = await supabase.rpc('check_active_session', {
             p_user_id: session.user.email,
@@ -3792,7 +3791,7 @@ export function IAMPortal() {
           <img src={lrtLogo.src} alt="LRT-2 Logo" className="w-10 h-10 sm:w-14 sm:h-14 object-contain shrink-0" />
           <div className="min-w-0">
             <h1 className="text-white tracking-wide font-bold truncate leading-tight" style={{ fontSize: "1.25rem", letterSpacing: "0.02em" }}>Identity & Access Management</h1>
-            <p className="text-[#D8BFD8] font-medium font-['Inter'] truncate" style={{ fontSize: "0.85rem", marginTop: "2px" }}>Provision System</p>
+            <p className="text-[#D8BFD8] font-medium font-['Inter'] truncate" style={{ fontSize: "0.85rem", marginTop: "2px" }}>Central Administration & Data Operations</p>
           </div>
         </div>
         
@@ -3825,13 +3824,13 @@ export function IAMPortal() {
                   {userEmail || 'Loading...'}
                 </p>
                 {userRole && (() => {
-                  const isSuper = userRole === 'Superadmin' || userRole === 'Super Administrator';
+                  const isSuper = userRole === 'Superadmin' || userRole === 'Super Administrator' || userRole === 'SUPER ADMIN';
                   const isPoAdmin = userRole === 'PO-ADMIN' || userRole === 'Provision Officer';
                   const isCco = userRole === 'Command Center Officer';
-                  const displayRole = isSuper ? 'Superadmin' : isPoAdmin ? 'Provision Officer' : userRole;
-                  const roleBg = isSuper ? '#FEF3C7' : isPoAdmin ? '#FEF9C3' : isCco ? '#EDE9FE' : '#E0F2FE';
-                  const roleColor = isSuper ? '#B45309' : isPoAdmin ? '#A16207' : isCco ? '#4B0082' : '#0284C7';
-                  const roleBorder = isSuper ? '#FDE68A' : isPoAdmin ? '#FEF08A' : isCco ? '#DDD6FE' : '#BAE6FD';
+                  const displayRole = (isSuper || isPoAdmin) ? 'SUPER ADMIN' : userRole;
+                  const roleBg = (isSuper || isPoAdmin) ? '#FEF3C7' : isCco ? '#EDE9FE' : '#E0F2FE';
+                  const roleColor = (isSuper || isPoAdmin) ? '#B45309' : isCco ? '#4B0082' : '#0284C7';
+                  const roleBorder = (isSuper || isPoAdmin) ? '#FDE68A' : isCco ? '#DDD6FE' : '#BAE6FD';
 
                   return (
                     <div className="flex items-center">
@@ -3972,7 +3971,7 @@ export function IAMPortal() {
                       await supabase.schema('iam').from('audit_logs').insert({
                         actor_username: session.user.email,
                         action: "System Logout",
-                        target: "IAM Portal (Provision Officer)",
+                        target: "IAM Portal (Superadmin)",
                         result: "success"
                       });
                     } catch (e) {

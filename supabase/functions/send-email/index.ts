@@ -14,7 +14,8 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { type, email, password, firstName, lastName, role, username } = body;
+    const { type, email, password, firstName, lastName, role, username, client, app } = body;
+    const clientApp = (client || app || '').toLowerCase().trim();
 
     if (!email || !type) {
       throw new Error('Missing required fields: email and type');
@@ -67,19 +68,20 @@ Deno.serve(async (req) => {
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
       );
 
-      let targetEmail = (email || '').trim().toLowerCase();
-      // If input is a username instead of an email, look up corresponding email in iam.users
-      if (!targetEmail.includes('@')) {
-        const { data: userData } = await supabaseAdmin
-          .schema('iam')
-          .from('users')
-          .select('email')
-          .ilike('username', email.trim())
-          .maybeSingle();
-        if (userData?.email) {
-          targetEmail = userData.email.trim().toLowerCase();
-        }
+      // Validate application-specific RBAC permissions
+      const { data: permCheck, error: permError } = await supabaseAdmin
+        .schema('iam')
+        .rpc('validate_forgot_password_permission', {
+          p_identifier: email,
+          p_app: clientApp || 'unknown'
+        });
+
+      if (permError) throw new Error('Permission validation failed: ' + permError.message);
+      if (permCheck && !permCheck.allowed) {
+        throw new Error(permCheck.error || 'Access Denied: You do not have permission to reset your password from this application.');
       }
+
+      const targetEmail = (permCheck.email || email).trim().toLowerCase();
 
       // Find user by email to retrieve auth ID
       const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });

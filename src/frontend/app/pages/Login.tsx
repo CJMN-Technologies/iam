@@ -93,24 +93,26 @@ export function Login() {
     setForgotLoading(true);
 
     try {
-      let emailToSend = forgotEmail.trim();
+      const inputIdentifier = forgotEmail.trim();
 
-      // If user provided username without @, resolve to email from iam.users
-      if (!emailToSend.includes('@')) {
-        const { data: userData } = await supabase
-          .schema('iam')
-          .from('users')
-          .select('email')
-          .eq('username', emailToSend)
-          .maybeSingle();
+      // Pre-validate application RBAC permissions via secure RPC
+      const { data: permCheck } = await supabase
+        .schema('iam')
+        .rpc('validate_forgot_password_permission', {
+          p_identifier: inputIdentifier,
+          p_app: 'iam'
+        });
 
-        if (userData?.email) {
-          emailToSend = userData.email;
-        }
+      if (permCheck && !permCheck.allowed) {
+        setForgotError(permCheck.error || 'Access Denied: Only System Administrators can reset their password on the IAM Portal.');
+        setForgotLoading(false);
+        return;
       }
 
+      const emailToSend = permCheck?.email || inputIdentifier;
+
       const { data, error } = await supabase.functions.invoke('send-email', {
-        body: { type: 'forgot-password', email: emailToSend }
+        body: { type: 'forgot-password', email: emailToSend, client: 'iam' }
       });
 
       if (error) {
@@ -226,12 +228,12 @@ export function Login() {
             return;
           }
 
-          const isSuper = ['Superadmin', 'Super Administrator', 'PO-ADMIN'].includes(profileData.role);
+          const isSuper = ['Superadmin', 'Super Administrator', 'SUPER ADMIN', 'PO-ADMIN'].includes(profileData.role);
           const isAllowed = isSuper || profileData.role === 'Provision Officer';
 
           if (!isAllowed) {
             setLoading(false);
-            setError(`Unauthorized role: ${profileData.role}. Only System Administrators and Provision Officers may access the IAM Portal.`);
+            setError(`Unauthorized role: ${profileData.role}. Only System Administrators may access the IAM Portal.`);
             triggerShake();
             await supabase.auth.signOut();
             return;
@@ -252,7 +254,7 @@ export function Login() {
             await supabase.schema('iam').from('audit_logs').insert({
               actor_username: email.trim(),
               action: "System Login",
-              target: isSuper ? "IAM Portal (Superadmin)" : "IAM Portal (Provision Officer)",
+              target: isSuper ? "IAM Portal (Superadmin)" : "IAM Portal (Superadmin)",
               result: "success"
             });
           } catch (err) {
@@ -336,7 +338,7 @@ export function Login() {
                     letterSpacing: "0.03em"
                   }}
                 >
-                  Provision System
+                  Central Administration & Data Operations
                 </p>
               </div>
             </div>
@@ -582,7 +584,7 @@ export function Login() {
                   ) : (
                     <>
                       <Shield size={16} />
-                      Access Provision System
+                      Access I.A.M Portal
                     </>
                   )}
                 </button>
@@ -623,7 +625,7 @@ export function Login() {
               <p className="text-gray-600 mb-6 text-sm">
                 Enter your registered System Administrator email address. We'll send you a secure temporary password.
               </p>
-              
+
               <form onSubmit={handleForgotPassword} className="flex flex-col gap-4">
                 {forgotError && (
                   <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
